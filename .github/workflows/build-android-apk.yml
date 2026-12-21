@@ -5,10 +5,20 @@ on:
   push:
     branches:
       - main
+      - "fix/**"
+      - "feature/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -16,35 +26,149 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
-
-      - name: Setup Java JDK 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '21'
+          node-version: "24"
 
       - name: Install project dependencies
         run: npm install --legacy-peer-deps
 
+      - name: Run unit tests
+        run: npm test
+
+      - name: TypeScript check
+        run: npm run lint
+
       - name: Build web app
         run: npm run build
 
-      - name: Add Capacitor Android project and sync
-        run: |
-          npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
-          npx cap add android
-          npx cap sync android
+      - name: Add Capacitor Android project
+        run: npx cap add android
 
-      - name: Build Debug APK
+      - name: Setup Java JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Add Firebase Android configuration
+        run: |
+          test -f google-services.json
+          mkdir -p android/app
+          cp google-services.json android/app/google-services.json
+
+      - name: Sync native Capacitor plugins
+        run: npx cap sync android
+
+      - name: Configure Google Services and Release signing
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          variables = Path("android/variables.gradle")
+          text = variables.read_text()
+          if "rgcfaIncludeGoogle" not in text:
+              marker = "ext {"
+              if marker not in text:
+                  raise SystemExit("Could not locate ext block in android/variables.gradle")
+              text = text.replace(marker, marker + "\n    rgcfaIncludeGoogle = true", 1)
+              variables.write_text(text)
+
+          root_gradle = Path("android/build.gradle")
+          root = root_gradle.read_text()
+          if "com.google.gms:google-services" not in root:
+              if "dependencies {" not in root:
+                  raise SystemExit("Could not locate dependencies block in android/build.gradle")
+              root = root.replace(
+                  "dependencies {",
+                  "dependencies {\n        classpath 'com.google.gms:google-services:4.4.2'",
+                  1,
+              )
+              root_gradle.write_text(root)
+
+          app_gradle = Path("android/app/build.gradle")
+          app = app_gradle.read_text()
+          if "com.google.gms.google-services" not in app:
+              app += "\napply plugin: 'com.google.gms.google-services'\n"
+          signing = """
+          android {
+              buildTypes {
+                  release {
+                      signingConfig null
+                  }
+              }
+          }
+          """
+          if "signingConfig null" not in app:
+              app += "\n" + signing
+          app_gradle.write_text(app)
+          PY
+
+      - name: Decode and verify Release keystore
+        env:
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          EXPECTED_SHA1: "E1:13:32:60:AD:A5:0A:89:E0:37:63:95:8D:4B:C8:6F:B7:74:CC:D7"
+          EXPECTED_SHA256: "75:D5:EB:5F:D5:29:52:C5:99:4D:71:AA:31:2B:20:A2:EA:CE:91:09:D0:F0:52:6A:E0:2C:15:05:9F:F3:6C:98"
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_KEY_ALIAS"
+          test -n "$ANDROID_KEY_PASSWORD"
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          test -n "$ANDROID_KEYSTORE_BASE64"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/release-key.jks
+          chmod 600 android/app/release-key.jks
+          keytool -list -v -keystore android/app/release-key.jks -alias "$ANDROID_KEY_ALIAS" -storepass "$ANDROID_KEYSTORE_PASSWORD" -keypass "$ANDROID_KEY_PASSWORD" > "$RUNNER_TEMP/key-info.txt"
+          python3 - <<'PY'
+          import os, re
+          data = open(os.path.join(os.environ["RUNNER_TEMP"], "key-info.txt")).read()
+          def norm(value):
+              return re.sub(r"[^0-9a-f]", "", value.lower())
+          def read(label):
+              match = re.search(rf"{label}[: ]+([0-9A-F:]+)", data, re.I)
+              if not match:
+                  raise SystemExit(f"Could not read {label} fingerprint from keystore")
+              return norm(match.group(1))
+          actual_sha1 = read("SHA1")
+          actual_sha256 = read("SHA256")
+          if actual_sha1 != norm(os.environ["EXPECTED_SHA1"]):
+              raise SystemExit("Release keystore SHA-1 does not match the supplied fingerprint")
+          if actual_sha256 != norm(os.environ["EXPECTED_SHA256"]):
+              raise SystemExit("Release keystore SHA-256 does not match the supplied fingerprint")
+          print("Release keystore verified: SHA-1 and SHA-256 match.")
+          PY
+
+      - name: Build and sign Debug/Release APKs
         working-directory: android
+        env:
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
+          set -euo pipefail
+          test -s app/release-key.jks
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew --no-daemon assembleDebug assembleRelease
+          BUILD_TOOLS="$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n1)"
+          UNSIGNED="app/build/outputs/apk/release/app-release-unsigned.apk"
+          ALIGNED="app/build/outputs/apk/release/app-release-aligned.apk"
+          SIGNED="app/build/outputs/apk/release/app-release.apk"
+          test -s "$UNSIGNED"
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/zipalign" -p 4 "$UNSIGNED" "$ALIGNED"
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" sign \
+            --ks app/release-key.jks \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+            --key-pass env:ANDROID_KEY_PASSWORD \
+            --out "$SIGNED" "$ALIGNED"
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$SIGNED"
 
-      - name: Upload APK artifact
+      - name: Upload Android APKs
         uses: actions/upload-artifact@v4
         with:
-          name: madrasati-android-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: madrasati-android-apks
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
           retention-days: 30
