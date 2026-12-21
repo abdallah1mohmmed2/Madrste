@@ -90,22 +90,14 @@ jobs:
               app += "\napply plugin: 'com.google.gms.google-services'\n"
           signing = """
           android {
-              signingConfigs {
-                  release {
-                      storeFile rootProject.file('app/release-key.jks')
-                      storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
-                      keyAlias System.getenv('ANDROID_KEY_ALIAS')
-                      keyPassword System.getenv('ANDROID_KEY_PASSWORD')
-                  }
-              }
               buildTypes {
                   release {
-                      signingConfig signingConfigs.release
+                      signingConfig null
                   }
               }
           }
           """
-          if "storeFile rootProject.file('app/release-key.jks')" not in app:
+          if "signingConfig null" not in app:
               app += "\n" + signing
           app_gradle.write_text(app)
           PY
@@ -146,13 +138,30 @@ jobs:
           print("Release keystore verified: SHA-1 and SHA-256 match.")
           PY
 
-      - name: Build Debug and signed Release APKs
+      - name: Build and sign Debug/Release APKs
         working-directory: android
+        env:
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
+          set -euo pipefail
           test -s app/release-key.jks
-          grep -n "storeFile" app/build.gradle
           chmod +x gradlew
           ./gradlew --no-daemon assembleDebug assembleRelease
+          BUILD_TOOLS="$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n1)"
+          UNSIGNED="app/build/outputs/apk/release/app-release-unsigned.apk"
+          ALIGNED="app/build/outputs/apk/release/app-release-aligned.apk"
+          SIGNED="app/build/outputs/apk/release/app-release.apk"
+          test -s "$UNSIGNED"
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/zipalign" -p 4 "$UNSIGNED" "$ALIGNED"
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" sign \
+            --ks app/release-key.jks \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+            --key-pass env:ANDROID_KEY_PASSWORD \
+            --out "$SIGNED" "$ALIGNED"
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$SIGNED"
 
       - name: Upload Android APKs
         uses: actions/upload-artifact@v4
