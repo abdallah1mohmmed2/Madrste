@@ -1,0 +1,53 @@
+name: Build Windows EXE
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-exe-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      GOOGLE_DESKTOP_CLIENT_ID: \${{ vars.GOOGLE_DESKTOP_CLIENT_ID }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install project dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Validate and generate desktop OAuth configuration
+        run: node scripts/write-desktop-config.mjs
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: TypeScript check
+        run: npm run lint
+
+      - name: Build desktop web assets
+        run: npm run build:desktop
+
+      - name: Build Windows installer
+        run: npx electron-builder --win nsis --x64
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: madrasati-windows-installer
+          path: release/*.exe
+          if-no-files-found: error
+          retention-days: 30
