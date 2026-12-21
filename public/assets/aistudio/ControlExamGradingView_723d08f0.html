@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>غرفة عمليات الكنترول والاختبارات | ControlExamGradingView</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --primary: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --warning: #d97706;
+      --warning-soft: #fffbeb;
+      --success: #059669;
+      --success-soft: #ecfdf5;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.08);
+      --radius: 14px;
+    }
+
+    body.dark {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-alt: #1e293b;
+      --border: #1f2937;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-soft: rgba(59, 130, 246, 0.14);
+      --danger: #f87171;
+      --danger-soft: rgba(239, 68, 68, 0.14);
+      --warning: #fbbf24;
+      --warning-soft: rgba(245, 158, 11, 0.14);
+      --success: #34d399;
+      --success-soft: rgba(16, 185, 129, 0.14);
+      --purple: #a78bfa;
+      --purple-soft: rgba(139, 92, 246, 0.14);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding-bottom: 50px;
+      transition: background 0.2s, color 0.2s;
+    }
+
+    /* ================= TOPBAR ================= */
+    .topbar {
+      position: sticky; top: 0; z-index: 50;
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 10px 20px; display: flex; flex-wrap: wrap;
+      align-items: center; justify-content: space-between; gap: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+    .brand-group { display: flex; align-items: center; gap: 12px; }
+    .logo-badge {
+      width: 40px; height: 40px; border-radius: 11px;
+      background: linear-gradient(135deg, #0f172a, #1d4ed8);
+      color: #fff; display: grid; place-items: center;
+      font-weight: 800; font-size: 18px; flex-shrink: 0;
+    }
+    .brand-title h1 { font-size: 15px; font-weight: 800; line-height: 1.2; }
+    .brand-title span { font-size: 12px; color: var(--text-muted); }
+
+    .nav-links {
+      display: flex; flex-wrap: wrap; background: var(--surface-alt);
+      border: 1px solid var(--border); padding: 4px; border-radius: 11px; gap: 4px;
+    }
+    .nav-link {
+      font-family: inherit; font-size: 12px; font-weight: 700;
+      padding: 6px 10px; border-radius: 8px; border: none;
+      background: transparent; color: var(--text-muted); cursor: pointer;
+    }
+    .nav-link.active { background: var(--surface); color: var(--primary); box-shadow: var(--shadow-sm); }
+
+    .topbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .icon-btn {
+      background: var(--surface-alt); border: 1px solid var(--border);
+      color: var(--text); width: 34px; height: 34px; border-radius: 9px;
+      cursor: pointer; display: grid; place-items: center; font-size: 15px;
+    }
+
+    /* ================= LAYOUT ================= */
+    .container {
+      max-width: 1460px; margin: 0 auto; padding: 18px 20px;
+      display: flex; flex-direction: column; gap: 16px;
+    }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow-sm);
+    }
+
+    /* ================= 4-STEP WORKFLOW TABS ================= */
+    .workflow-tabs {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
+    }
+    @media (max-width: 900px) { .workflow-tabs { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 550px) { .workflow-tabs { grid-template-columns: 1fr; } }
+
+    .wf-tab {
+      font-family: inherit; text-align: right;
+      background: var(--surface); border: 1.5px solid var(--border);
+      border-radius: 12px; padding: 11px 14px; cursor: pointer;
+      display: flex; flex-direction: column; gap: 3px; transition: all 0.15s;
+    }
+    .wf-tab:hover { border-color: var(--primary); }
+    .wf-tab.active {
+      background: var(--primary); color: #fff; border-color: var(--primary);
+      box-shadow: var(--shadow-md);
+    }
+    .wf-tab strong { font-size: 13.5px; }
+    .wf-tab span { font-size: 11.5px; opacity: 0.8; }
+
+    .tab-panel { display: none; flex-direction: column; gap: 16px; }
+    .tab-panel.active { display: flex; }
+
+    /* ================= COMMON UI ================= */
+    .toolbar {
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px; margin-bottom: 12px;
+    }
+    .toolbar-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    input.ctrl, select.ctrl {
+      font-family: inherit; font-size: 13px; font-weight: 600;
+      background: var(--surface-alt); color: var(--text);
+      border: 1px solid var(--border); border-radius: 9px;
+      padding: 7px 11px; outline: none;
+    }
+    .btn {
+      font-family: inherit; font-size: 12px; font-weight: 700;
+      padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); cursor: pointer;
+      display: inline-flex; align-items: center; gap: 5px; transition: all 0.15s;
+    }
+    .btn:hover:not(:disabled) { background: var(--surface-alt); border-color: var(--primary); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn-success { background: var(--success); color: #fff; border-color: var(--success); }
+    .btn-warning { background: var(--warning-soft); color: var(--warning); border-color: rgba(217,119,6,0.35); }
+    .btn-danger  { background: var(--danger-soft); color: var(--danger); border-color: rgba(220,38,38,0.35); }
+
+    .tag {
+      font-size: 11px; font-weight: 800; padding: 2px 8px;
+      border-radius: 6px; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;
+    }
+    .tag-danger { background: var(--danger-soft); color: var(--danger); }
+    .tag-warning { background: var(--warning-soft); color: var(--warning); }
+    .tag-success { background: var(--success-soft); color: var(--success); }
+    .tag-primary { background: var(--primary-soft); color: var(--primary); }
+    .tag-purple { background: var(--purple-soft); color: var(--purple); }
+
+    .alert-box {
+      padding: 10px 14px; border-radius: 10px; font-size: 12.5px; font-weight: 700;
+      border: 1px solid transparent;
+    }
+    .alert-danger { background: var(--danger-soft); color: var(--danger); border-color: rgba(220,38,38,0.3); }
+    .alert-warning { background: var(--warning-soft); color: var(--warning); border-color: rgba(217,119,6,0.3); }
+    .alert-success { background: var(--success-soft); color: var(--success); border-color: rgba(5,150,105,0.3); }
+    .alert-primary { background: var(--primary-soft); color: var(--primary); border-color: rgba(29,78,216,0.25); }
+
+    /* ================= TABLES ================= */
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td {
+      text-align: right; padding: 9px 10px;
+      border-bottom: 1px solid var(--border); vertical-align: middle;
+    }
+    th { background: var(--surface-alt); color: var(--text-muted); font-size: 12px; font-weight: 800; white-space: nowrap; }
+    tr.row-diff td { background: var(--danger-soft); }
+    tr.row-borderline td { background: var(--warning-soft); }
+
+    /* ================= SEATING CHART (CHESSBOARD / SEQUENTIAL) ================= */
+    .seating-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 10px; margin-top: 10px;
+    }
+    .desk-card {
+      background: var(--surface-alt); border: 1.5px solid var(--border);
+      border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 4px;
+    }
+    .desk-card.grade-a { border-top: 4px solid var(--primary); }
+    .desk-card.grade-b { border-top: 4px solid var(--purple); }
+    .desk-seat { font-size: 14px; font-weight: 800; display: flex; justify-content: space-between; }
+
+    /* ================= BLIND ENTRY & CHECKSUM ================= */
+    .checksum-box {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 12px; padding: 12px 14px; border-radius: 12px;
+      background: var(--surface-alt); border: 1.5px solid var(--border); margin-bottom: 12px;
+    }
+    .score-input {
+      width: 78px; text-align: center; font-family: inherit; font-size: 14px; font-weight: 800;
+      padding: 6px; border-radius: 8px; border: 1.5px solid var(--border);
+      background: var(--surface); color: var(--text); outline: none;
+    }
+    .score-input:focus { border-color: var(--primary); }
+
+    /* ================= QUALITY ANALYTICS ================= */
+    .analytics-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    @media (max-width: 900px) { .analytics-grid { grid-template-columns: 1fr; } }
+
+    /* ================= MODALS ================= */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(3px); display: none; align-items: center;
+      justify-content: center; z-index: 100; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: 100%; max-width: 580px; max-height: 90vh; overflow-y: auto;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; padding: 18px; box-shadow: 0 20px 50px rgba(0,0,0,0.25);
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .cert-preview {
+      border: 2px solid var(--primary); border-radius: 12px; padding: 16px;
+      background: var(--surface-alt); font-size: 13px;
+    }
+
+    .toast-container {
+      position: fixed; bottom: 20px; left: 20px; z-index: 120;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .toast {
+      background: #0f172a; color: #fff; padding: 10px 16px;
+      border-radius: 10px; font-size: 13px; font-weight: 600; box-shadow: var(--shadow-md);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ================= TOPBAR ================= -->
+  <header class="topbar">
+    <div class="brand-group">
+      <div class="logo-badge">🔐</div>
+      <div class="brand-title">
+        <h1>غرفة عمليات الكنترول والاختبارات النهائية</h1>
+        <span>ControlExamGradingView • رصد سري أعمى + مطابقة مزدوجة + قفل متدرج</span>
+      </div>
+    </div>
+
+    <nav class="nav-links">
+      <button class="nav-link" onclick="showToast('الانتقال إلى مركز القيادة')">📊 القيادة</button>
+      <button class="nav-link" onclick="showToast('الانتقال إلى الحوكمة والتدقيق')">🛡️ الحوكمة</button>
+      <button class="nav-link" onclick="showToast('الانتقال إلى سجل الطلاب')">🎓 الطلاب</button>
+      <button class="nav-link" onclick="showToast('الانتقال إلى الدرجات الشهرية')">📝 الدرجات</button>
+      <button class="nav-link active">🔐 الكنترول والنتائج</button>
+    </nav>
+
+    <div class="topbar-right">
+      <span class="tag tag-danger" id="globalLockBadge">🔓 الكنترول مفتوح للمراجعة</span>
+      <button id="themeToggle" class="icon-btn" title="تبديل الوضع الليلي">🌙</button>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- ================= 4-STEP SEQUENTIAL WORKFLOW TABS ================= -->
+    <div class="workflow-tabs">
+      <button class="wf-tab active" data-tab="tab-1">
+        <strong>1. التجهيز واللجان</strong>
+        <span>توليد السري العشوائي + القاعات والمطبوعات</span>
+      </button>
+      <button class="wf-tab" data-tab="tab-2">
+        <strong>2. الرصد السري (Blind Entry)</strong>
+        <span>رقم سري فقط + مطابقة مجموع المظروف</span>
+      </button>
+      <button class="wf-tab" data-tab="tab-3">
+        <strong>3. التدقيق والتجميع</strong>
+        <span>فك التشفير + الرصد المزدوج + الدرجات الحدية</span>
+      </button>
+      <button class="wf-tab" data-tab="tab-4">
+        <strong>4. الاعتماد والنتائج</strong>
+        <span>القفل المتدرج + الأوائل + الشهادات والشيت</span>
+      </button>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 1: التجهيز واللجان (LOGISTICS, RANDOM SECRET & SEATING CHART)     -->
+    <!-- ===================================================================== -->
+    <section id="tab-1" class="tab-panel active">
+      <div class="card">
+        <div class="toolbar">
+          <div class="toolbar-group">
+            <select id="seatingStrategy" class="ctrl" onchange="renderSeatingChart()">
+              <option value="chess">استراتيجية التوزيع: متداخل / شطرنجي (دمج صفين لمنع الغش)</option>
+              <option value="seq">استراتيجية التوزيع: تسلسلي حسب أرقام الجلوس</option>
+            </select>
+            <select id="deskMode" class="ctrl" onchange="renderSeatingChart()">
+              <option value="single">المقاعد: فردي (طالب لكل طاولة)</option>
+              <option value="dual">المقاعد: مزدوج (طالبان من صفين مختلفين)</option>
+            </select>
+          </div>
+          <div class="toolbar-group">
+            <button class="btn btn-primary" onclick="generateShuffledSecrets()">🎲 توليد أرقام سرية عشوائية (Shuffled)</button>
+            <button class="btn" onclick="openPrintPackModal('بطاقات أرقام الجلوس للطاولات')">🪪 بطاقات الجلوس</button>
+            <button class="btn" onclick="openPrintPackModal('كشف مناداة اللجنة وتوقيع الحضور')">📋 كشف المناداة</button>
+            <button class="btn btn-warning" onclick="openPrintPackModal('ملصق مظروف أوراق الإجابة (قاعة 1)')">✉️ ملصق المظروف</button>
+          </div>
+        </div>
+
+        <div class="alert-box alert-primary" style="margin-bottom:10px;">
+          🏛️ <strong>قاعة لجنة (1) - الدور الأول</strong> • السعة القصوى: 25 طالباً • التشفير العشوائي يمنع استنتاج الترتيب الأبجدي من تسلسل الأرقام السرية.
+        </div>
+
+        <div class="seating-grid" id="seatingChartGrid"></div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 2: الرصد السري الأعمى (BLIND ENTRY + ENVELOPE CHECKSUM)           -->
+    <!-- ===================================================================== -->
+    <section id="tab-2" class="tab-panel">
+      <div class="card">
+        <div class="alert-box alert-danger" style="margin-bottom:12px;">
+          🕶️ <strong>وضع الرصد الأعمى مفعّل (Blind Secret-Number Mode):</strong> تم إخفاء أسماء الطلاب وأرقام الجلوس والشعب تماماً لضمان سرية التصحيح.
+        </div>
+
+        <!-- Envelope Count & Sum Checksum -->
+        <div class="checksum-box">
+          <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+            <strong>✉️ مطابقة غلاف المظروف (الرياضيات - النهائي / 60):</strong>
+            <select id="entryPassSelect" class="ctrl" onchange="renderBlindTable()">
+              <option value="1">الرصد الأول (المدخل أ)</option>
+              <option value="2">الرصد الثاني (المدخل ب - للمطابقة المزدوجة)</option>
+            </select>
+            <label style="font-size:12px; font-weight:700;">مجموع المظروف اليدوي:
+              <input type="number" id="envelopeManualSum" class="ctrl" style="width:95px;" value="176" oninput="updateChecksumUI()" />
+            </label>
+          </div>
+          <div id="checksumResultTag"></div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>الرقم السري (فقط)</th>
+                <th>هوية الطالب</th>
+                <th>درجة ورقة الاختبار النهائي (من 60) أو (غ / ع)</th>
+                <th>حالة الإدخال</th>
+              </tr>
+            </thead>
+            <tbody id="blindTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 3: التدقيق والتجميع (DOUBLE-ENTRY DIFF, BORDERLINE & UNMASK)      -->
+    <!-- ===================================================================== -->
+    <section id="tab-3" class="tab-panel">
+      <div class="card">
+        <div class="toolbar">
+          <div class="toolbar-group">
+            <span class="tag tag-danger" id="diffAlertTag">🔴 0 اختلافات في الرصد المزدوج</span>
+            <span class="tag tag-warning" id="borderlineAlertTag">🟡 0 حالات حدية (48-49)</span>
+          </div>
+          <div class="toolbar-group">
+            <button class="btn btn-primary" id="btnUnmask" onclick="unmaskSecrets()">🔓 اعتماد وفك التشفير (Finalize & Unmask)</button>
+          </div>
+        </div>
+
+        <div class="alert-box alert-warning" style="margin-bottom:12px;">
+          ⚖️ <strong>قواعد المحرك:</strong> المجموع = <strong>40% أعمال سنة</strong> (من MonthlyGradebookView) + <strong>60% اختبار نهائي</strong> • شرط النهاية الصغرى للورقة النهائية: <strong>18 / 60 (30%)</strong>.
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>الرقم السري</th>
+                <th>الطالب ورقم الجلوس</th>
+                <th>الرصد الأول</th>
+                <th>الرصد الثاني</th>
+                <th>أعمال السنة (40)</th>
+                <th>المجموع النهائي (100)</th>
+                <th>القرار الأكاديمي والملاحظات</th>
+              </tr>
+            </thead>
+            <tbody id="verifyTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 4: الاعتماد والنتائج (2-LEVEL LOCK, QUALITY, RANKING & CERTS)     -->
+    <!-- ===================================================================== -->
+    <section id="tab-4" class="tab-panel">
+      <!-- Exam Quality Analytics -->
+      <div class="analytics-grid">
+        <div class="card">
+          <div style="font-size:12px; color:var(--text-muted); font-weight:700;">نسبة النجاح - الرياضيات</div>
+          <div style="font-size:24px; font-weight:800; color:var(--success);" id="qualMathRate">80%</div>
+          <div style="font-size:11.5px; color:var(--text-muted);">معدل طبيعي ضمن منحنى الجودة</div>
+        </div>
+        <div class="card" style="border-right:4px solid var(--danger);">
+          <div style="font-size:12px; color:var(--danger); font-weight:800;">⚠️ تنبيه جودة اختبار - الفيزياء</div>
+          <div style="font-size:24px; font-weight:800; color:var(--danger);">35%</div>
+          <div style="font-size:11.5px; color:var(--text-muted);">نسبة نجاح منخفضة بشكل غير طبيعي! راجع نموذج الإجابة قبل القفل.</div>
+        </div>
+        <div class="card">
+          <div style="font-size:12px; color:var(--text-muted); font-weight:700;">حالة القفل المتدرج (Two-Level Lock)</div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
+            <button class="btn btn-primary" id="btnLockSubject" onclick="lockSubject()">🔒 1. قفل المادة</button>
+            <button class="btn btn-danger" id="btnLockGrade" onclick="lockGradeFinal()" disabled>🔐 2. القفل النهائي للصف</button>
+            <button class="btn btn-warning" id="btnEmergencyUnlock" onclick="openEmergencyUnlock()" style="display:none;">🚨 كسر القفل الاستثنائي</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Final Ranked Broadsheet & Certificates -->
+      <div class="card">
+        <div class="toolbar">
+          <div style="font-size:15px; font-weight:800;">🏆 الشيت العام النهائي والترتيب (Tie-Aware Ranking)</div>
+          <div class="toolbar-group">
+            <button class="btn btn-primary" onclick="showToast('📊 تم تصدير الشيت العام الرسمي (البياضة) PDF للكنترول')">📊 طباعة الشيت العام (البياضة)</button>
+            <button class="btn btn-success" onclick="showToast('🚀 تم تغذية معالج الترحيل السنوي في StudentsRegistryView بقرارات النجاح والرسوب')">🚀 ترحيل النتائج لسجل الطلاب</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>الترتيب</th>
+                <th>الطالب ورقم الجلوس</th>
+                <th>المجموع النهائي</th>
+                <th>التقدير / النتيجة</th>
+                <th>حالة الإكمال / الدور الثاني</th>
+                <th>الشهادة النهائية</th>
+              </tr>
+            </thead>
+            <tbody id="finalResultsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ================= MODAL 1: PRINT PACK PREVIEW ================= -->
+  <div class="modal-backdrop" id="printModal">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="font-size:15px;" id="printModalTitle">🖨️ معاينة مطبوعات الكنترول</h3>
+        <button class="btn" onclick="closeModal('printModal')">إغلاق</button>
+      </div>
+      <div class="cert-preview" id="printModalBody"></div>
+      <button class="btn btn-primary" onclick="closeModal('printModal'); showToast('🖨️ جاري الطباعة الرسمية...')">🖨️ طباعة الآن</button>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 2: EMERGENCY UNLOCK PROTOCOL ================= -->
+  <div class="modal-backdrop" id="emergencyModal">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="font-size:15px; color:var(--danger);">🚨 بروتوكول كسر القفل الاستثنائي (صلاحية المدير حصراً)</h3>
+        <button class="btn" onclick="closeModal('emergencyModal')">إغلاق</button>
+      </div>
+      <div class="alert-box alert-danger">
+        تحذير: سيؤدي كسر القفل إلى تسجيل لقطة كاملة (Before/After) في سجل التدقيق الأمني، و<strong>إبطال أي شهادة طُبعت مسبقاً</strong> للطالب المعدّل.
+      </div>
+      <input type="text" id="emergencyReason" class="ctrl" placeholder="اكتب السبب القانوني الإلزامي لكسر القفل..." />
+      <button class="btn btn-danger" onclick="confirmEmergencyUnlock()">تأكيد كسر القفل وتوثيقه في Audit Log</button>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script>
+    // ================== CONTROL DATA ==================
+    let examStudents = [
+      { id: 'ST-2110', name: 'ياسر علي القحطاني', grade: '2/ث', seat: 1001, secret: '8412', coursework: 38, entry1: 55, entry2: 55 },
+      { id: 'ST-2205', name: 'أحمد طارق الحربي', grade: '3/ث', seat: 1002, secret: '2950', coursework: 38, entry1: 55, entry2: 55 }, // تساوي مجموع متعمد (Tie-Aware)
+      { id: 'ST-2041', name: 'عمر طارق الحربي', grade: '2/ث', seat: 1003, secret: '6104', coursework: 30, entry1: 19, entry2: 19 }, // حالة حدية (30+19 = 49!)
+      { id: 'ST-1990', name: 'سالم محمد العتيبي', grade: '3/ث', seat: 1004, secret: '4738', coursework: 35, entry1: 16, entry2: 26 }, // اختلاف رصد مزدوج (16 vs 26) + شرط النهاية الصغرى 18
+      { id: 'ST-2301', name: 'ريان فهد الشمري', grade: '2/ث', seat: 1005, secret: '9321', coursework: 31, entry1: 'ع', entry2: 'ع' }  // غائب بعذر (مؤجل بدرجة كاملة)
+    ];
+
+    let isUnmasked = false;
+    let lockLevel = 0; // 0: مفتوح | 1: قفل المادة | 2: القفل النهائي للصف
+
+    // ================== TABS ==================
+    document.querySelectorAll('.wf-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.wf-tab').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(btn.dataset.tab).classList.add('active');
+        renderAll();
+      });
+    });
+
+    // ================== TAB 1: SEATING CHART & SHUFFLED SECRETS ==================
+    function renderSeatingChart() {
+      const strat = document.getElementById('seatingStrategy').value;
+      const deskMode = document.getElementById('deskMode').value;
+      const list = strat === 'chess'
+        ? [...examStudents] // متداخل (2/ث ثم 3/ث)
+        : [...examStudents].sort((a, b) => a.grade.localeCompare(b.grade));
+
+      document.getElementById('seatingChartGrid').innerHTML = list.map((s, idx) => `
+        <div class="desk-card ${s.grade === '2/ث' ? 'grade-a' : 'grade-b'}">
+          <div class="desk-seat">
+            <span>مقعد #${idx + 1}</span>
+            <span class="tag ${s.grade === '2/ث' ? 'tag-primary' : 'tag-purple'}">${s.grade}</span>
+          </div>
+          <div style="font-size:12.5px; font-weight:800;">${s.name}</div>
+          <div style="font-size:11.5px; color:var(--text-muted);">جلوس: <strong>${s.seat}</strong> • سري: <strong>${s.secret}</strong></div>
+          <div style="font-size:10.5px; color:var(--text-muted);">${deskMode === 'single' ? 'طاولة فردية' : 'طاولة مزدوجة (متداخلة)'}</div>
+        </div>
+      `).join('');
+    }
+
+    function generateShuffledSecrets() {
+      if (lockLevel > 0) { showToast('🔒 الكنترول مقفل ولا يمكن إعادة توليد الأرقام السرية'); return; }
+      const used = new Set();
+      examStudents.forEach(s => {
+        let code;
+        do { code = String(Math.floor(1000 + Math.random() * 8999)); } while (used.has(code));
+        used.add(code);
+        s.secret = code;
+      });
+      showToast('🎲 تم توليد أرقام سرية عشوائية غير متسلسلة (Shuffled) بنجاح');
+      renderAll();
+    }
+
+    function openPrintPackModal(title) {
+      document.getElementById('printModalTitle').textContent = `🖨️ معاينة: ${title}`;
+      document.getElementById('printModalBody').innerHTML = `
+        <div style="font-weight:800; font-size:14px; margin-bottom:6px;">${title}</div>
+        <div><strong>المادة:</strong> الرياضيات • <strong>القاعة:</strong> لجنة (1) - الدور الأول</div>
+        <div><strong>نطاق أرقام الجلوس:</strong> 1001 إلى 1005</div>
+        <div><strong>إجمالي الطلاب:</strong> 5 | <strong>الحاضرون:</strong> 4 | <strong>الغائبون:</strong> 1 (بعذر)</div>
+        <div style="margin-top:10px; font-size:11.5px; color:var(--text-muted);">توقيع رئيس اللجنة: _______________ • توقيع الملاحظ: _______________</div>
+      `;
+      document.getElementById('printModal').classList.add('open');
+    }
+
+    // ================== TAB 2: BLIND SECRET ENTRY & CHECKSUM ==================
+    function renderBlindTable() {
+      const pass = document.getElementById('entryPassSelect').value;
+      const isLocked = lockLevel > 0;
+      const tbody = document.getElementById('blindTableBody');
+
+      tbody.innerHTML = examStudents.map((s, idx) => {
+        const val = pass === '1' ? s.entry1 : s.entry2;
+        return `
+          <tr>
+            <td><strong style="font-family:monospace; font-size:15px; color:var(--primary);">#${s.secret}</strong></td>
+            <td><span class="tag tag-danger">🕶️ مخفي (وضع الرصد الأعمى)</span></td>
+            <td>
+              <input type="text" class="score-input" value="${val}" ${isLocked ? 'disabled' : ''}
+                onchange="updateBlindScore(${idx}, '${pass}', this.value)" />
+            </td>
+            <td>${val === 'ع' ? '<span class="tag tag-warning">غائب بعذر (مؤجل)</span>' : (val === 'غ' ? '<span class="tag tag-danger">غائب بدون عذر</span>' : '<span class="tag tag-success">مرصود ✓</span>')}</td>
+          </tr>
+        `;
+      }).join('');
+      updateChecksumUI();
+    }
+
+    function updateBlindScore(idx, pass, raw) {
+      const v = raw.trim();
+      if (v === 'غ' || v === 'ع') {
+        if (pass === '1') examStudents[idx].entry1 = v; else examStudents[idx].entry2 = v;
+      } else {
+        const num = parseFloat(v);
+        if (isNaN(num) || num < 0 || num > 60) { showToast('⛔ الدرجة يجب أن تكون بين 0 و 60 أو (غ / ع)'); renderBlindTable(); return; }
+        if (pass === '1') examStudents[idx].entry1 = num; else examStudents[idx].entry2 = num;
+      }
+      updateChecksumUI();
+      renderVerifyTable();
+      renderFinalResults();
+    }
+
+    function updateChecksumUI() {
+      const pass = document.getElementById('entryPassSelect').value;
+      const manual = parseFloat(document.getElementById('envelopeManualSum').value) || 0;
+      let actual = 0;
+      examStudents.forEach(s => {
+        const v = pass === '1' ? s.entry1 : s.entry2;
+        if (typeof v === 'number') actual += v;
+      });
+      const el = document.getElementById('checksumResultTag');
+      if (actual === manual) {
+        el.innerHTML = `<span class="tag tag-success">✅ مطابق لغلاف المظروف (${actual} = ${manual})</span>`;
+      } else {
+        el.innerHTML = `<span class="tag tag-danger">⛔ عدم تطابق! المدخل (${actual}) ≠ غلاف المظروف (${manual})</span>`;
+      }
+    }
+
+    // ================== TAB 3: VERIFICATION, DIFF, BORDERLINE & UNMASK ==================
+    function evalAcademicStatus(s) {
+      const e1 = s.entry1;
+      if (e1 === 'ع') return { total: 'مؤجل', status: 'مؤجل (دور ثاني بدرجة كاملة)', cls: 'tag-warning', isBorderline: false, numericTotal: -1 };
+      const finalScore = e1 === 'غ' ? 0 : Number(e1);
+      const total = s.coursework + finalScore;
+      const isBorderline = total === 48 || total === 49;
+
+      if (finalScore < 18) {
+        return { total, status: 'مُكمل / دور ثاني (لم يحقق 30% بالورقة)', cls: 'tag-danger', isBorderline, numericTotal: total };
+      }
+      if (total >= 50) {
+        return { total, status: 'ناجح', cls: 'tag-success', isBorderline: false, numericTotal: total };
+      }
+      return { total, status: 'مُكمل / دور ثاني', cls: 'tag-danger', isBorderline, numericTotal: total };
+    }
+
+    function renderVerifyTable() {
+      let diffs = 0, borderlines = 0;
+      const tbody = document.getElementById('verifyTableBody');
+
+      tbody.innerHTML = examStudents.map((s, idx) => {
+        const hasDiff = s.entry1 !== s.entry2;
+        if (hasDiff) diffs++;
+        const ev = evalAcademicStatus(s);
+        if (ev.isBorderline) borderlines++;
+
+        return `
+          <tr class="${hasDiff ? 'row-diff' : (ev.isBorderline ? 'row-borderline' : '')}">
+            <td><strong>#${s.secret}</strong></td>
+            <td>${isUnmasked ? `<strong>${s.name}</strong> <span style="font-size:11.5px; color:var(--text-muted);">(جلوس ${s.seat})</span>` : `<span class="tag tag-purple">🔒 مشفّر حتى الاعتماد</span>`}</td>
+            <td><strong>${s.entry1}</strong></td>
+            <td>
+              <strong>${s.entry2}</strong>
+              ${hasDiff ? `<button class="btn btn-danger" style="padding:2px 6px; font-size:10.5px; margin-right:6px;" onclick="resolveDiff(${idx})">حسم (${s.entry2})</button>` : ''}
+            </td>
+            <td>${s.coursework} / 40</td>
+            <td><strong style="font-size:14px;">${ev.total}</strong></td>
+            <td>
+              <span class="tag ${ev.cls}">${ev.status}</span>
+              ${ev.isBorderline ? `<span class="tag tag-warning">⚖️ حالة حدية (${ev.total})</span>` : ''}
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      document.getElementById('diffAlertTag').textContent = diffs ? `🔴 ${diffs} اختلاف في الرصد المزدوج!` : '🟢 لا توجد اختلافات في الرصد المزدوج';
+      document.getElementById('borderlineAlertTag').textContent = `🟡 ${borderlines} حالات حدية للمراجعة (48-49)`;
+    }
+
+    function resolveDiff(idx) {
+      examStudents[idx].entry1 = examStudents[idx].entry2;
+      showToast(`✅ تم حسم الاختلاف للرقم السري #${examStudents[idx].secret} من ورقة الإجابة الأصلية`);
+      renderAll();
+    }
+
+    function unmaskSecrets() {
+      const diffs = examStudents.filter(s => s.entry1 !== s.entry2).length;
+      if (diffs > 0) {
+        showToast('⛔ لا يمكن فك التشفير قبل حسم جميع اختلافات الرصد المزدوج!');
+        return;
+      }
+      isUnmasked = true;
+      document.getElementById('btnUnmask').disabled = true;
+      document.getElementById('btnUnmask').textContent = '✓ تم فك التشفير وربط الأسماء';
+      showToast('🔓 تم اعتماد فك التشفير وربط الأرقام السرية بالأسماء وتوثيق ذلك في Audit Log');
+      renderAll();
+    }
+
+    // ================== TAB 4: LOCKING, TIE-AWARE RANKING & CERTIFICATES ==================
+    function renderFinalResults() {
+      const ranked = examStudents.map(s => ({ ...s, ev: evalAcademicStatus(s) }))
+        .sort((a, b) => b.ev.numericTotal - a.ev.numericTotal);
+
+      let currentRank = 1;
+      document.getElementById('finalResultsBody').innerHTML = ranked.map((s, i) => {
+        if (i > 0 && s.ev.numericTotal < ranked[i - 1].ev.numericTotal) currentRank = i + 1;
+        const rankLabel = s.ev.numericTotal < 0 ? '—' : `#${currentRank}${i > 0 && s.ev.numericTotal === ranked[i - 1].ev.numericTotal ? ' (مكرر)' : ''}`;
+        return `
+          <tr>
+            <td><strong>${rankLabel}</strong></td>
+            <td><strong>${isUnmasked ? s.name : 'مشفّر (فك التشفير بالتبويب 3)'}</strong> <span style="font-size:11.5px; color:var(--text-muted);">(${s.seat})</span></td>
+            <td><strong>${s.ev.total} / 100</strong></td>
+            <td><span class="tag ${s.ev.cls}">${s.ev.status}</span></td>
+            <td style="font-size:12px;">${s.ev.status.includes('ناجح') ? '—' : 'الرياضيات'}</td>
+            <td>
+              <button class="btn btn-primary" ${lockLevel < 2 ? 'disabled' : ''} onclick="openCertModal('${s.id}')">🎓 شهادة QR</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function lockSubject() {
+      if (!isUnmasked) { showToast('⚠️ يجب فك التشفير في التبويب (3) قبل قفل المادة'); return; }
+      lockLevel = 1;
+      updateLockUI();
+      showToast('🔒 تم قفل مادة الرياضيات من رئيس لجنة التصحيح');
+    }
+
+    function lockGradeFinal() {
+      lockLevel = 2;
+      updateLockUI();
+      showToast('🔐 تم القفل النهائي للصف! الكنترول الآن للقراءة فقط وتم تفعيل طباعة الشهادات');
+      renderAll();
+    }
+
+    function openEmergencyUnlock() {
+      document.getElementById('emergencyReason').value = '';
+      document.getElementById('emergencyModal').classList.add('open');
+    }
+
+    function confirmEmergencyUnlock() {
+      const reason = document.getElementById('emergencyReason').value.trim();
+      if (!reason) { showToast('⚠️ يجب إدخال السبب القانوني الإلزامي'); return; }
+      lockLevel = 0;
+      closeModal('emergencyModal');
+      updateLockUI();
+      showToast('🚨 تم كسر القفل الاستثنائي وتوثيق السبب في Audit Log وإبطال الشهادات المطبوعة مسبقاً');
+      renderAll();
+    }
+
+    function updateLockUI() {
+      const badge = document.getElementById('globalLockBadge');
+      document.getElementById('btnLockSubject').disabled = lockLevel >= 1;
+      document.getElementById('btnLockGrade').disabled = lockLevel !== 1;
+      document.getElementById('btnEmergencyUnlock').style.display = lockLevel === 2 ? 'inline-flex' : 'none';
+      if (lockLevel === 0) { badge.className = 'tag tag-warning'; badge.textContent = '🔓 الكنترول مفتوح للمراجعة'; }
+      if (lockLevel === 1) { badge.className = 'tag tag-primary'; badge.textContent = '🔒 قفل مستوى 1 (المادة مقفلة)'; }
+      if (lockLevel === 2) { badge.className = 'tag tag-danger';  badge.textContent = '🔐 قفل نهائي (Read-Only)'; }
+    }
+
+    function openCertModal(id) {
+      const s = examStudents.find(x => x.id === id);
+      const ev = evalAcademicStatus(s);
+      document.getElementById('printModalTitle').textContent = `🎓 الشهادة النهائية المعتمدة (QR Verified)`;
+      document.getElementById('printModalBody').innerHTML = `
+        <div style="text-align:center; font-weight:800; font-size:15px; margin-bottom:8px;">شهادة إتمام العام الدراسي 2026-2027</div>
+        <div><strong>اسم الطالب:</strong> ${s.name} • <strong>رقم الجلوس:</strong> ${s.seat}</div>
+        <div><strong>الرياضيات:</strong> ${ev.total} / 100 • <strong>النتيجة النهائية:</strong> ${ev.status}</div>
+        <div style="margin-top:12px; padding:8px; border:1px dashed var(--primary); text-align:center; font-weight:800;">[ QR CODE: VERIFY-${s.id}-2026 ]</div>
+      `;
+      document.getElementById('printModal').classList.add('open');
+    }
+
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+    function showToast(msg) {
+      const el = document.createElement('div');
+      el.className = 'toast';
+      el.textContent = msg;
+      document.getElementById('toastContainer').appendChild(el);
+      setTimeout(() => el.remove(), 3800);
+    }
+
+    document.getElementById('themeToggle').addEventListener('click', () => {
+      document.body.classList.toggle('dark');
+      document.getElementById('themeToggle').textContent = document.body.classList.contains('dark') ? '☀️' : '🌙';
+    });
+
+    function renderAll() {
+      renderSeatingChart();
+      renderBlindTable();
+      renderVerifyTable();
+      renderFinalResults();
+    }
+
+    renderAll();
+  </script>
+</body>
+</html>

@@ -1,0 +1,681 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function userEmailLower() {
+      return request.auth.token.email.lower();
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'mohmmed1abdallah2@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidRole(role) {
+      return role is string && role in ['principal', 'supervisor', 'accountant', 'secretary', 'teacher'];
+    }
+
+    function isValidBoundedStringList(arr) {
+      return arr is list && arr.size() <= 20 && (
+        arr.size() == 0 || (
+          arr[0] is string && arr[0].size() <= 120 &&
+          arr[arr.size() - 1] is string && arr[arr.size() - 1].size() <= 120
+        )
+      );
+    }
+
+    function wsExists(workspaceId) {
+      return exists(/databases/$(database)/documents/workspaces/$(workspaceId));
+    }
+
+    function wsOwnerId(workspaceId) {
+      return get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId;
+    }
+
+    function isWorkspaceOwner(workspaceId) {
+      return isVerified() && wsExists(workspaceId) && wsOwnerId(workspaceId) == request.auth.uid;
+    }
+
+    function memberPath(workspaceId, uid) {
+      return /databases/$(database)/documents/workspaces/$(workspaceId)/members/$(uid);
+    }
+
+    function isActiveMember(workspaceId) {
+      return isVerified() &&
+        exists(memberPath(workspaceId, request.auth.uid)) &&
+        get(memberPath(workspaceId, request.auth.uid)).data.status == 'active';
+    }
+
+    function activeRole(workspaceId) {
+      return get(memberPath(workspaceId, request.auth.uid)).data.role;
+    }
+
+    function isWorkspaceManager(workspaceId) {
+      return isWorkspaceOwner(workspaceId) || (isActiveMember(workspaceId) && activeRole(workspaceId) == 'principal');
+    }
+
+    function hasWorkspaceRole(workspaceId, roles) {
+      return isWorkspaceOwner(workspaceId) || (isActiveMember(workspaceId) && activeRole(workspaceId) in roles);
+    }
+
+    function canReadRecordKey(workspaceId, key) {
+      return isAdmin() || isWorkspaceManager(workspaceId) || (
+        isActiveMember(workspaceId) && (
+          (key in ['financeAccounts', 'staffFinancialLedger', 'staffPayrollSlips', 'communityProjects', 'communityDonors'] && activeRole(workspaceId) in ['accountant']) ||
+          (key in ['controlRows', 'examControl', 'forensicLogs', 'pendingApprovals', 'liveRooms', 'rbacTemplates'] && activeRole(workspaceId) in ['supervisor']) ||
+          (key in ['staffLeaveRequests', 'staffEvalsHistory', 'staffDocuments', 'staffCustody'] && activeRole(workspaceId) in ['supervisor', 'secretary']) ||
+          (key in ['attendance', 'datedAttendance', 'datedAttendanceNotes', 'submittedAttendanceDates', 'periodAttendance'] && activeRole(workspaceId) in ['supervisor', 'secretary', 'teacher']) ||
+          (key in ['gradebookRows', 'teacherLessonLogs', 'teacherHomework', 'teacherNotes', 'teacherRequests', 'teacherSettings'] && activeRole(workspaceId) in ['supervisor', 'teacher']) ||
+          (key in ['classes', 'subjects', 'gradeLevels', 'sections', 'subjectCatalog', 'gradeSubjectConfigs', 'examPapers', 'curriculumUnits', 'subjectBooks', 'gradeAuditCommittees', 'timetable', 'schoolCalendar', 'periodConfig', 'assignments', 'dailyDutyRoster', 'reportHistory', 'officialPrintPrefs', 'certOverlayProfiles', 'textbookSubjects', 'workspaceSettings']) ||
+          (key in ['textbookCustody'] && activeRole(workspaceId) in ['supervisor', 'accountant', 'secretary']) ||
+          (key in ['archiveDocs', 'studentAcademicHistory', 'staffPastAssignments'] && activeRole(workspaceId) in ['supervisor', 'secretary']) ||
+          (key in ['teacherDailyLogs', 'studentBehaviors'] && activeRole(workspaceId) in ['supervisor', 'secretary', 'teacher']) ||
+          (key in ['teacherEvals'] && activeRole(workspaceId) in ['supervisor'])
+        )
+      );
+    }
+
+    function canWriteRecordKey(workspaceId, key) {
+      return isAdmin() || isWorkspaceManager(workspaceId) || (
+        isActiveMember(workspaceId) && (
+          (key in ['financeAccounts', 'staffFinancialLedger', 'staffPayrollSlips', 'communityProjects', 'communityDonors'] && activeRole(workspaceId) in ['accountant']) ||
+          (key in ['controlRows', 'examControl', 'forensicLogs', 'teacherEvals', 'teacherSettings', 'pendingApprovals', 'liveRooms', 'rbacTemplates', 'workspaceSettings'] && activeRole(workspaceId) in ['supervisor']) ||
+          (key in ['classes', 'subjects', 'gradeLevels', 'sections', 'subjectCatalog', 'gradeSubjectConfigs', 'gradeAuditCommittees', 'timetable', 'schoolCalendar', 'periodConfig', 'assignments', 'dailyDutyRoster', 'staffLeaveRequests', 'staffEvalsHistory', 'staffDocuments', 'staffCustody', 'staffPastAssignments', 'studentAcademicHistory'] && activeRole(workspaceId) in ['supervisor']) ||
+          (key in ['attendance', 'datedAttendance', 'datedAttendanceNotes', 'submittedAttendanceDates', 'periodAttendance'] && activeRole(workspaceId) in ['supervisor', 'secretary', 'teacher']) ||
+          (key in ['gradebookRows', 'teacherDailyLogs', 'examPapers', 'curriculumUnits', 'subjectBooks', 'teacherLessonLogs', 'teacherHomework', 'teacherNotes', 'teacherRequests'] && activeRole(workspaceId) in ['supervisor', 'teacher']) ||
+          (key in ['archiveDocs', 'officialPrintPrefs', 'certOverlayProfiles'] && activeRole(workspaceId) in ['supervisor', 'secretary']) ||
+          (key in ['studentBehaviors'] && activeRole(workspaceId) in ['supervisor', 'secretary', 'teacher']) ||
+          (key in ['textbookCustody', 'textbookSubjects', 'reportHistory'] && activeRole(workspaceId) in ['supervisor', 'accountant', 'secretary'])
+        )
+      );
+    }
+
+    function canReadAssetKind(workspaceId, kind) {
+      return isAdmin() || isWorkspaceManager(workspaceId) || (
+        isActiveMember(workspaceId) && (
+          activeRole(workspaceId) in ['supervisor', 'secretary'] ||
+          (activeRole(workspaceId) == 'teacher' && kind in ['cert_template', 'student_photo', 'teacher_doc']) ||
+          (activeRole(workspaceId) == 'accountant' && kind == 'cert_template')
+        )
+      );
+    }
+
+    function canWriteAssetKind(workspaceId, kind) {
+      return isAdmin() || isWorkspaceManager(workspaceId) || (
+        isActiveMember(workspaceId) && (
+          activeRole(workspaceId) == 'supervisor' ||
+          (activeRole(workspaceId) == 'secretary' && kind in ['student_photo', 'archive_scan']) ||
+          (activeRole(workspaceId) == 'teacher' && kind == 'teacher_doc')
+        )
+      );
+    }
+
+    function isValidUserProfile(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && isValidRole(data.role)
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 512))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.uid == request.auth.uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspace(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.schoolName is string && data.schoolName.size() >= 1 && data.schoolName.size() <= 200
+        && data.academicYearLabel is string && data.academicYearLabel.size() >= 1 && data.academicYearLabel.size() <= 60
+        && (!('letterhead' in data) || data.letterhead is map)
+        && data.schemaVersion is number && data.schemaVersion >= 1 && data.schemaVersion <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceMember(data) {
+      return data.workspaceId is string && data.workspaceId.size() >= 1 && data.workspaceId.size() <= 64
+        && data.workspaceId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.email == data.email.lower()
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && isValidRole(data.role)
+        && data.status is string && data.status in ['active', 'suspended']
+        && isValidBoundedStringList(data.assignedGrades)
+        && isValidBoundedStringList(data.assignedSubjects)
+        && (!('staffId' in data) || (data.staffId is string && data.staffId.size() <= 64))
+        && (!('inviteId' in data) || (data.inviteId is string && data.inviteId.size() <= 64 && data.inviteId.matches('^[a-zA-Z0-9_\\-]+$')))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceInvite(data) {
+      return data.workspaceId is string && data.workspaceId.size() >= 1 && data.workspaceId.size() <= 64
+        && data.workspaceId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.inviteId is string && data.inviteId.size() >= 1 && data.inviteId.size() <= 64
+        && data.inviteId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.schoolName is string && data.schoolName.size() >= 1 && data.schoolName.size() <= 200
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.email == data.email.lower()
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && isValidRole(data.role)
+        && data.status is string && data.status in ['pending', 'accepted', 'revoked']
+        && isValidBoundedStringList(data.assignedGrades)
+        && isValidBoundedStringList(data.assignedSubjects)
+        && (!('staffId' in data) || (data.staffId is string && data.staffId.size() <= 64))
+        && (!('acceptedByUid' in data) || (data.acceptedByUid is string && data.acceptedByUid.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMemberIndex(data) {
+      return data.workspaceId is string && data.workspaceId.size() >= 1 && data.workspaceId.size() <= 64
+        && data.workspaceId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.inviteId is string && data.inviteId.size() >= 1 && data.inviteId.size() <= 64
+        && data.inviteId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.schoolName is string && data.schoolName.size() >= 1 && data.schoolName.size() <= 200
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.email == data.email.lower()
+        && isValidRole(data.role)
+        && data.status is string && data.status in ['pending', 'accepted', 'revoked', 'active', 'suspended']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudentDoc(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 64
+        && data.id.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.data is map
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStaffDoc(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 64
+        && data.id.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.data is map
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRecordDoc(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.kind is string && data.kind.size() >= 1 && data.kind.size() <= 64
+        && data.kind.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.payload is map
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceAsset(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.assetId is string && data.assetId.size() >= 1 && data.assetId.size() <= 64
+        && data.assetId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.kind is string && data.kind in ['cert_template', 'archive_scan', 'student_photo', 'teacher_doc']
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 120
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 120
+        && data.mimeType is string && data.mimeType in ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
+        && data.sizeBytes is number && data.sizeBytes > 0 && data.sizeBytes <= 350000
+        && data.dataUrl is string && data.dataUrl.size() >= 20 && data.dataUrl.size() <= 480000
+        && data.dataUrl.matches('^data:(image/(jpeg|png|webp)|application/pdf);base64,[A-Za-z0-9+/=]+$')
+        && (!('width' in data) || (data.width is number && data.width > 0 && data.width <= 8000))
+        && (!('height' in data) || (data.height is number && data.height > 0 && data.height <= 8000))
+        && (!('meta' in data) || data.meta is map)
+        && data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128
+        && data.updatedByUid == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Connectivity probe doc (read-only for signed-in users)
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // Read-only admin marker collection (never writable by clients)
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+    }
+
+    // Non-PII user profiles
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow create: if isVerified() && isValidId(userId) && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().keys().hasAll(['uid', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'displayName', 'role', 'photoURL', 'createdAt', 'updatedAt'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().role == 'teacher' || isAdmin());
+      allow update: if isVerified() && isValidId(userId) && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwner(userId) && incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+
+      // Isolated PII subcollection
+      match /private/{docId} {
+        allow get: if isValidId(userId) && docId == 'info' && (isOwner(userId) || isAdmin());
+        allow create: if isVerified() && isValidId(userId) && docId == 'info' && isOwner(userId)
+          && isValidUserPrivateInfo(incoming())
+          && incoming().keys().hasAll(['uid', 'email', 'updatedAt'])
+          && incoming().keys().hasOnly(['uid', 'email', 'updatedAt'])
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isValidId(userId) && docId == 'info' && isOwner(userId)
+          && isValidUserPrivateInfo(incoming())
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+        allow delete: if isAdmin() && isValidId(userId) && docId == 'info';
+      }
+    }
+
+    // Email-isolated invite & membership discovery index
+    match /memberIndex/{indexId} {
+      allow get: if isValidId(indexId) && isVerified() && (
+        existing().email == userEmailLower() ||
+        existing().ownerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isVerified() && (
+        existing().email == userEmailLower() ||
+        existing().ownerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isVerified() && isValidId(indexId)
+        && isValidMemberIndex(incoming())
+        && incoming().keys().hasAll(['workspaceId', 'inviteId', 'ownerId', 'schoolName', 'email', 'role', 'status', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['workspaceId', 'inviteId', 'ownerId', 'schoolName', 'email', 'role', 'status', 'createdAt', 'updatedAt'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isWorkspaceManager(incoming().workspaceId) && incoming().ownerId == wsOwnerId(incoming().workspaceId)) ||
+          isAdmin()
+        );
+      allow update: if isVerified() && isValidId(indexId)
+        && isValidMemberIndex(incoming())
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().inviteId == existing().inviteId
+        && incoming().ownerId == existing().ownerId
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isWorkspaceManager(existing().workspaceId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'schoolName', 'updatedAt'])
+          ) ||
+          (
+            existing().email == userEmailLower() &&
+            existing().status == 'pending' &&
+            incoming().status == 'accepted' &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+            existsAfter(memberPath(existing().workspaceId, request.auth.uid))
+          ) ||
+          isAdmin()
+        );
+      allow delete: if isVerified() && isValidId(indexId) && (
+        isWorkspaceManager(existing().workspaceId) || isAdmin()
+      );
+    }
+
+    // School workspaces
+    match /workspaces/{workspaceId} {
+      allow get: if isValidId(workspaceId) && isVerified() && (
+        existing().ownerId == request.auth.uid ||
+        isActiveMember(workspaceId) ||
+        isAdmin()
+      );
+      allow list: if isVerified() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(workspaceId)
+        && isValidWorkspace(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().keys().hasAll(['ownerId', 'schoolName', 'academicYearLabel', 'schemaVersion', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'schoolName', 'academicYearLabel', 'letterhead', 'schemaVersion', 'createdAt', 'updatedAt'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(workspaceId)
+        && isValidWorkspace(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isWorkspaceManager(workspaceId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['schoolName', 'academicYearLabel', 'letterhead', 'schemaVersion', 'updatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(workspaceId) && (existing().ownerId == request.auth.uid || isAdmin());
+
+      // Active & suspended cloud members (Master RBAC Gate)
+      match /members/{memberUid} {
+        allow get: if isValidId(workspaceId) && isValidId(memberUid) && isVerified() && (
+          isOwner(memberUid) ||
+          isWorkspaceManager(workspaceId) ||
+          isAdmin()
+        );
+        allow list: if isVerified() && (
+          isWorkspaceManager(workspaceId) ||
+          isAdmin()
+        );
+        allow create: if isVerified() && isValidId(workspaceId) && isValidId(memberUid)
+          && isValidWorkspaceMember(incoming())
+          && incoming().workspaceId == workspaceId
+          && incoming().uid == memberUid
+          && incoming().keys().hasAll(['workspaceId', 'uid', 'email', 'displayName', 'role', 'status', 'assignedGrades', 'assignedSubjects', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['workspaceId', 'uid', 'email', 'displayName', 'role', 'status', 'assignedGrades', 'assignedSubjects', 'staffId', 'inviteId', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            isWorkspaceManager(workspaceId) ||
+            isAdmin() ||
+            (
+              // Atomic invite acceptance: role and class/subject scopes MUST match invite exactly
+              isOwner(memberUid) &&
+              incoming().status == 'active' &&
+              incoming().email == userEmailLower() &&
+              'inviteId' in incoming() &&
+              exists(/databases/$(database)/documents/workspaces/$(workspaceId)/invites/$(incoming().inviteId)) &&
+              get(/databases/$(database)/documents/workspaces/$(workspaceId)/invites/$(incoming().inviteId)).data.status == 'pending' &&
+              get(/databases/$(database)/documents/workspaces/$(workspaceId)/invites/$(incoming().inviteId)).data.email == userEmailLower() &&
+              get(/databases/$(database)/documents/workspaces/$(workspaceId)/invites/$(incoming().inviteId)).data.role == incoming().role &&
+              get(/databases/$(database)/documents/workspaces/$(workspaceId)/invites/$(incoming().inviteId)).data.assignedGrades == incoming().assignedGrades &&
+              get(/databases/$(database)/documents/workspaces/$(workspaceId)/invites/$(incoming().inviteId)).data.assignedSubjects == incoming().assignedSubjects &&
+              getAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/invites/$(incoming().inviteId)).data.status == 'accepted'
+            )
+          );
+        allow update: if isVerified() && isValidId(workspaceId) && isValidId(memberUid)
+          && isValidWorkspaceMember(incoming())
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().uid == existing().uid
+          && incoming().email == existing().email
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              isWorkspaceManager(workspaceId) &&
+              !(memberUid == wsOwnerId(workspaceId) && (incoming().role != 'principal' || incoming().status != 'active')) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'status', 'assignedGrades', 'assignedSubjects', 'staffId', 'updatedAt'])
+            )
+          );
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(memberUid) && (
+          isAdmin() ||
+          (isWorkspaceManager(workspaceId) && memberUid != wsOwnerId(workspaceId))
+        );
+      }
+
+      // School invitations subcollection
+      match /invites/{inviteId} {
+        allow get: if isValidId(workspaceId) && isValidId(inviteId) && isVerified() && (
+          existing().email == userEmailLower() ||
+          isWorkspaceManager(workspaceId) ||
+          isAdmin()
+        );
+        allow list: if isVerified() && (
+          isWorkspaceManager(workspaceId) ||
+          isAdmin()
+        );
+        allow create: if isVerified() && isValidId(workspaceId) && isValidId(inviteId)
+          && isValidWorkspaceInvite(incoming())
+          && incoming().workspaceId == workspaceId
+          && incoming().inviteId == inviteId
+          && incoming().ownerId == wsOwnerId(workspaceId)
+          && incoming().status == 'pending'
+          && incoming().keys().hasAll(['workspaceId', 'inviteId', 'ownerId', 'schoolName', 'email', 'displayName', 'role', 'status', 'assignedGrades', 'assignedSubjects', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['workspaceId', 'inviteId', 'ownerId', 'schoolName', 'email', 'displayName', 'role', 'status', 'assignedGrades', 'assignedSubjects', 'staffId', 'acceptedByUid', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isWorkspaceManager(workspaceId) || isAdmin());
+        allow update: if isVerified() && isValidId(workspaceId) && isValidId(inviteId)
+          && isValidWorkspaceInvite(incoming())
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().inviteId == existing().inviteId
+          && incoming().ownerId == existing().ownerId
+          && incoming().email == existing().email
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              isWorkspaceManager(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'status', 'assignedGrades', 'assignedSubjects', 'staffId', 'schoolName', 'updatedAt'])
+            ) ||
+            (
+              existing().status == 'pending' &&
+              existing().email == userEmailLower() &&
+              incoming().status == 'accepted' &&
+              incoming().acceptedByUid == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acceptedByUid', 'updatedAt']) &&
+              existsAfter(memberPath(workspaceId, request.auth.uid))
+            )
+          );
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(inviteId) && (
+          isWorkspaceManager(workspaceId) || isAdmin()
+        );
+      }
+
+      // Separated Students subcollection (teachers strictly scoped to assignedGrades)
+      match /students/{studentId} {
+        allow get: if isValidId(workspaceId) && isValidId(studentId) && (
+          isAdmin() ||
+          hasWorkspaceRole(workspaceId, ['principal', 'supervisor', 'accountant', 'secretary']) ||
+          (
+            isActiveMember(workspaceId) &&
+            activeRole(workspaceId) == 'teacher' &&
+            existing().data.grade is string &&
+            existing().data.grade in get(memberPath(workspaceId, request.auth.uid)).data.assignedGrades
+          )
+        );
+        allow list: if isVerified() && (
+          isAdmin() ||
+          hasWorkspaceRole(workspaceId, ['principal', 'supervisor', 'accountant', 'secretary']) ||
+          (
+            isActiveMember(workspaceId) &&
+            activeRole(workspaceId) == 'teacher' &&
+            existing().data.grade is string &&
+            existing().data.grade in get(memberPath(workspaceId, request.auth.uid)).data.assignedGrades
+          )
+        );
+        allow create: if isVerified() && isValidId(workspaceId) && isValidId(studentId)
+          && isValidStudentDoc(incoming())
+          && incoming().ownerId == wsOwnerId(workspaceId)
+          && incoming().id == studentId
+          && incoming().keys().hasAll(['ownerId', 'id', 'data', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'id', 'data', 'updatedAt'])
+          && incoming().updatedAt == request.time
+          && (hasWorkspaceRole(workspaceId, ['principal', 'supervisor', 'secretary']) || isAdmin());
+        allow update: if isVerified() && isValidId(workspaceId) && isValidId(studentId)
+          && isValidStudentDoc(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().updatedAt == request.time
+          && (hasWorkspaceRole(workspaceId, ['principal', 'supervisor', 'secretary']) || isAdmin())
+          && incoming().diff(existing()).affectedKeys().hasOnly(['data', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(studentId)
+          && (hasWorkspaceRole(workspaceId, ['principal', 'supervisor', 'secretary']) || isAdmin());
+      }
+
+      // Separated Teachers & Staff subcollection (teachers blocked from full directory)
+      match /staff/{staffId} {
+        allow get: if isValidId(workspaceId) && isValidId(staffId) && (
+          hasWorkspaceRole(workspaceId, ['principal', 'supervisor', 'accountant', 'secretary']) || isAdmin()
+        );
+        allow list: if isVerified() && (
+          hasWorkspaceRole(workspaceId, ['principal', 'supervisor', 'accountant', 'secretary']) || isAdmin()
+        );
+        allow create: if isVerified() && isValidId(workspaceId) && isValidId(staffId)
+          && isValidStaffDoc(incoming())
+          && incoming().ownerId == wsOwnerId(workspaceId)
+          && incoming().id == staffId
+          && incoming().keys().hasAll(['ownerId', 'id', 'data', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'id', 'data', 'updatedAt'])
+          && incoming().updatedAt == request.time
+          && (hasWorkspaceRole(workspaceId, ['principal', 'supervisor']) || isAdmin());
+        allow update: if isVerified() && isValidId(workspaceId) && isValidId(staffId)
+          && isValidStaffDoc(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().updatedAt == request.time
+          && (hasWorkspaceRole(workspaceId, ['principal', 'supervisor']) || isAdmin())
+          && incoming().diff(existing()).affectedKeys().hasOnly(['data', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(staffId)
+          && (hasWorkspaceRole(workspaceId, ['principal', 'supervisor']) || isAdmin());
+      }
+
+      // Domain state records subcollection with per-role, per-domain enforcement
+      match /records/{recordKey} {
+        allow get: if isValidId(workspaceId) && isValidId(recordKey) && canReadRecordKey(workspaceId, recordKey);
+        allow list: if isVerified() && canReadRecordKey(workspaceId, existing().kind);
+        allow create: if isVerified() && isValidId(workspaceId) && isValidId(recordKey)
+          && isValidRecordDoc(incoming())
+          && incoming().ownerId == wsOwnerId(workspaceId)
+          && incoming().kind == recordKey
+          && incoming().keys().hasAll(['ownerId', 'kind', 'payload', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'kind', 'payload', 'updatedAt'])
+          && incoming().updatedAt == request.time
+          && canWriteRecordKey(workspaceId, recordKey);
+        allow update: if isVerified() && isValidId(workspaceId) && isValidId(recordKey)
+          && isValidRecordDoc(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().kind == existing().kind
+          && incoming().updatedAt == request.time
+          && canWriteRecordKey(workspaceId, recordKey)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['payload', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(recordKey)
+          && (isWorkspaceManager(workspaceId) || isAdmin());
+
+        // Sharded storage for oversized record lists/maps (keeps every doc safely under Firestore's 1 MiB cap)
+        match /shards/{shardId} {
+          allow get: if isValidId(workspaceId) && isValidId(recordKey) && isValidId(shardId)
+            && canReadRecordKey(workspaceId, recordKey);
+          allow list: if isVerified() && canReadRecordKey(workspaceId, recordKey);
+          allow create: if isVerified() && isValidId(workspaceId) && isValidId(recordKey) && isValidId(shardId)
+            && incoming().ownerId == wsOwnerId(workspaceId)
+            && incoming().kind == recordKey
+            && incoming().partIndex is int && incoming().partIndex >= 0 && incoming().partIndex <= 500
+            && incoming().payload is map
+            && incoming().updatedAt == request.time
+            && incoming().keys().hasAll(['ownerId', 'kind', 'partIndex', 'payload', 'updatedAt'])
+            && incoming().keys().hasOnly(['ownerId', 'kind', 'partIndex', 'payload', 'updatedAt'])
+            && canWriteRecordKey(workspaceId, recordKey);
+          allow update: if isVerified() && isValidId(workspaceId) && isValidId(recordKey) && isValidId(shardId)
+            && incoming().ownerId == existing().ownerId
+            && incoming().kind == existing().kind
+            && incoming().partIndex is int && incoming().partIndex >= 0 && incoming().partIndex <= 500
+            && incoming().payload is map
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['partIndex', 'payload', 'updatedAt'])
+            && canWriteRecordKey(workspaceId, recordKey);
+          allow delete: if isVerified() && isValidId(workspaceId) && isValidId(recordKey) && isValidId(shardId)
+            && canWriteRecordKey(workspaceId, recordKey);
+        }
+      }
+
+      // Workspace-wide monotonic revision clock (writable by all active members so teacher/staff edits trigger conflict detection)
+      match /syncState/{docId} {
+        allow get: if isValidId(workspaceId) && docId == 'clock' && (
+          isAdmin() || isWorkspaceOwner(workspaceId) || isActiveMember(workspaceId)
+        );
+        allow create: if isVerified() && isValidId(workspaceId) && docId == 'clock'
+          && (isAdmin() || isWorkspaceOwner(workspaceId) || isActiveMember(workspaceId))
+          && incoming().ownerId == wsOwnerId(workspaceId)
+          && incoming().revision is int && incoming().revision >= 1
+          && incoming().lastEditorUid == request.auth.uid
+          && isValidRole(incoming().lastEditorRole)
+          && (isWorkspaceOwner(workspaceId) || isAdmin() || incoming().lastEditorRole == activeRole(workspaceId))
+          && incoming().updatedAt == request.time
+          && incoming().keys().hasAll(['ownerId', 'revision', 'lastEditorUid', 'lastEditorRole', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'revision', 'lastEditorUid', 'lastEditorRole', 'updatedAt']);
+        allow update: if isVerified() && isValidId(workspaceId) && docId == 'clock'
+          && (isAdmin() || isWorkspaceOwner(workspaceId) || isActiveMember(workspaceId))
+          && incoming().ownerId == existing().ownerId
+          && incoming().revision is int && incoming().revision == existing().revision + 1
+          && incoming().lastEditorUid == request.auth.uid
+          && isValidRole(incoming().lastEditorRole)
+          && (isWorkspaceOwner(workspaceId) || isAdmin() || incoming().lastEditorRole == activeRole(workspaceId))
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['revision', 'lastEditorUid', 'lastEditorRole', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(workspaceId) && docId == 'clock'
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      // Lazy-loaded compressed cloud attachments (certificate templates, archive scans, student photos)
+      match /assets/{assetId} {
+        allow get: if isValidId(workspaceId) && isValidId(assetId) && isVerified()
+          && canReadAssetKind(workspaceId, existing().kind);
+        allow list: if isVerified() && canReadAssetKind(workspaceId, existing().kind);
+        allow create: if isVerified() && isValidId(workspaceId) && isValidId(assetId)
+          && isValidWorkspaceAsset(incoming())
+          && incoming().ownerId == wsOwnerId(workspaceId)
+          && incoming().assetId == assetId
+          && incoming().keys().hasAll(['ownerId', 'assetId', 'kind', 'targetId', 'fileName', 'mimeType', 'sizeBytes', 'dataUrl', 'updatedByUid', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'assetId', 'kind', 'targetId', 'fileName', 'mimeType', 'sizeBytes', 'dataUrl', 'width', 'height', 'meta', 'updatedByUid', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && canWriteAssetKind(workspaceId, incoming().kind);
+        allow update: if isVerified() && isValidId(workspaceId) && isValidId(assetId)
+          && isValidWorkspaceAsset(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().assetId == existing().assetId
+          && incoming().kind == existing().kind
+          && incoming().targetId == existing().targetId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && canWriteAssetKind(workspaceId, existing().kind)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['fileName', 'mimeType', 'sizeBytes', 'dataUrl', 'width', 'height', 'meta', 'updatedByUid', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(assetId)
+          && canWriteAssetKind(workspaceId, existing().kind);
+      }
+    }
+  }
+}

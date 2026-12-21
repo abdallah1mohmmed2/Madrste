@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مركز التقارير والمخرجات الرسمية | ReportsCenterView</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --primary: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --warning: #d97706;
+      --warning-soft: #fffbeb;
+      --success: #059669;
+      --success-soft: #ecfdf5;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.08);
+      --radius: 14px;
+    }
+
+    body.dark {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-alt: #1e293b;
+      --border: #1f2937;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-soft: rgba(59, 130, 246, 0.14);
+      --danger: #f87171;
+      --danger-soft: rgba(239, 68, 68, 0.14);
+      --warning: #fbbf24;
+      --warning-soft: rgba(245, 158, 11, 0.14);
+      --success: #34d399;
+      --success-soft: rgba(16, 185, 129, 0.14);
+      --purple: #a78bfa;
+      --purple-soft: rgba(139, 92, 246, 0.14);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding-bottom: 50px;
+      transition: background 0.2s, color 0.2s;
+    }
+
+    /* ================= TOPBAR ================= */
+    .topbar {
+      position: sticky; top: 0; z-index: 50;
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 10px 20px; display: flex; flex-wrap: wrap;
+      align-items: center; justify-content: space-between; gap: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+    .brand-group { display: flex; align-items: center; gap: 12px; }
+    .logo-badge {
+      width: 40px; height: 40px; border-radius: 11px;
+      background: linear-gradient(135deg, #1d4ed8, #7c3aed);
+      color: #fff; display: grid; place-items: center;
+      font-weight: 800; font-size: 18px; flex-shrink: 0;
+    }
+    .brand-title h1 { font-size: 15px; font-weight: 800; line-height: 1.2; }
+    .brand-title span { font-size: 12px; color: var(--text-muted); }
+
+    .nav-links {
+      display: flex; flex-wrap: wrap; background: var(--surface-alt);
+      border: 1px solid var(--border); padding: 4px; border-radius: 11px; gap: 4px;
+    }
+    .nav-link {
+      font-family: inherit; font-size: 12px; font-weight: 700;
+      padding: 6px 10px; border-radius: 8px; border: none;
+      background: transparent; color: var(--text-muted); cursor: pointer;
+    }
+    .nav-link.active { background: var(--surface); color: var(--primary); box-shadow: var(--shadow-sm); }
+
+    .topbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .icon-btn {
+      background: var(--surface-alt); border: 1px solid var(--border);
+      color: var(--text); width: 34px; height: 34px; border-radius: 9px;
+      cursor: pointer; display: grid; place-items: center; font-size: 15px;
+    }
+
+    /* ================= LAYOUT ================= */
+    .container {
+      max-width: 1500px; margin: 0 auto; padding: 16px 20px;
+      display: flex; flex-direction: column; gap: 16px;
+    }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow-sm);
+    }
+
+    /* ================= CATEGORY TABS & 15 TEMPLATES GALLERY ================= */
+    .cat-tabs {
+      display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px;
+    }
+    .cat-btn {
+      font-family: inherit; font-size: 13px; font-weight: 800;
+      padding: 8px 14px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface-alt); color: var(--text-muted); cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px; transition: all 0.15s;
+    }
+    .cat-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+    .templates-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 10px;
+    }
+    .tpl-card {
+      text-align: right; font-family: inherit;
+      background: var(--surface-alt); border: 1.5px solid var(--border);
+      border-radius: 11px; padding: 11px 13px; cursor: pointer;
+      display: flex; flex-direction: column; gap: 5px; transition: all 0.15s;
+      color: var(--text);
+    }
+    .tpl-card:hover { border-color: var(--primary); }
+    .tpl-card.selected {
+      border-color: var(--primary); background: var(--primary-soft);
+      box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.15);
+    }
+    .tpl-card strong { font-size: 13px; }
+    .tpl-meta { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--text-muted); }
+
+    /* ================= SPLIT-VIEW WORKSPACE ================= */
+    .split-workspace {
+      display: grid; grid-template-columns: 380px 1fr; gap: 16px; align-items: start;
+    }
+    @media (max-width: 1100px) { .split-workspace { grid-template-columns: 1fr; } }
+
+    .panel-section {
+      padding-bottom: 12px; margin-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .panel-section:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+    .panel-title { font-size: 13px; font-weight: 800; color: var(--primary); }
+
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .form-group { display: flex; flex-direction: column; gap: 4px; }
+    .form-group label { font-size: 11.5px; font-weight: 700; color: var(--text-muted); }
+
+    input.ctrl, select.ctrl {
+      font-family: inherit; font-size: 12.5px; font-weight: 600;
+      background: var(--surface-alt); color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px 10px; outline: none; width: 100%;
+    }
+
+    .toggle-list { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; font-weight: 700; }
+    .toggle-list label { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+
+    .btn {
+      font-family: inherit; font-size: 12px; font-weight: 700;
+      padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px; transition: all 0.15s;
+    }
+    .btn:hover { background: var(--surface-alt); border-color: var(--primary); }
+    .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn-success { background: var(--success); color: #fff; border-color: var(--success); }
+    .btn-warning { background: var(--warning-soft); color: var(--warning); border-color: rgba(217,119,6,0.35); }
+    .btn-danger  { background: var(--danger-soft); color: var(--danger); border-color: rgba(220,38,38,0.35); }
+
+    .tag {
+      font-size: 11px; font-weight: 800; padding: 2px 7px;
+      border-radius: 6px; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px;
+    }
+    .tag-danger { background: var(--danger-soft); color: var(--danger); }
+    .tag-warning { background: var(--warning-soft); color: var(--warning); }
+    .tag-success { background: var(--success-soft); color: var(--success); }
+    .tag-primary { background: var(--primary-soft); color: var(--primary); }
+    .tag-purple { background: var(--purple-soft); color: var(--purple); }
+
+    /* ================= LIVE PAPER PREVIEW (A4 / A3) ================= */
+    .preview-shell {
+      background: #cbd5e1;
+      border-radius: 12px;
+      padding: 18px;
+      overflow-x: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    body.dark .preview-shell { background: #0f172a; border: 1px solid var(--border); }
+
+    .paper-sheet {
+      position: relative;
+      background: #ffffff;
+      color: #0f172a;
+      width: 100%;
+      max-width: 760px;
+      min-height: 560px;
+      padding: 26px 28px;
+      border-radius: 4px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+      overflow: hidden;
+      transition: max-width 0.25s;
+    }
+    .paper-sheet.landscape { max-width: 980px; }
+
+    /* Draft Watermark */
+    .draft-watermark {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      pointer-events: none;
+      z-index: 5;
+    }
+    .draft-watermark span {
+      transform: rotate(-28deg);
+      font-size: 30px;
+      font-weight: 800;
+      color: rgba(220, 38, 38, 0.16);
+      border: 4px solid rgba(220, 38, 38, 0.18);
+      padding: 10px 26px;
+      border-radius: 12px;
+      white-space: nowrap;
+    }
+
+    .paper-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 2px solid #0f172a;
+      padding-bottom: 10px;
+      margin-bottom: 14px;
+      gap: 12px;
+    }
+    .ph-col { font-size: 11.5px; font-weight: 700; line-height: 1.6; }
+    .ph-center { text-align: center; }
+    .school-emblem {
+      width: 52px; height: 52px; border-radius: 50%;
+      border: 2px solid #1d4ed8; background: #eff6ff; color: #1d4ed8;
+      display: grid; place-items: center; font-weight: 800; font-size: 20px; margin: 0 auto 4px;
+    }
+
+    .paper-title-bar {
+      text-align: center;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 7px 12px;
+      margin-bottom: 14px;
+    }
+    .paper-title-bar h2 { font-size: 15px; font-weight: 800; }
+    .paper-title-bar span { font-size: 11.5px; color: #475569; }
+
+    .paper-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 16px; }
+    .paper-table th, .paper-table td {
+      border: 1px solid #94a3b8;
+      padding: 6px 8px;
+      text-align: center;
+    }
+    .paper-table th { background: #e2e8f0; font-weight: 800; }
+
+    .paper-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px;
+      margin-top: 22px;
+      padding-top: 12px;
+      border-top: 1px dashed #94a3b8;
+    }
+    .signatories-row {
+      flex: 1;
+      display: flex;
+      justify-content: space-around;
+      flex-wrap: wrap;
+      gap: 14px;
+      text-align: center;
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+    .official-seal {
+      display: inline-block;
+      margin-top: 4px;
+      padding: 2px 8px;
+      border: 1.5px solid #1d4ed8;
+      border-radius: 99px;
+      color: #1d4ed8;
+      font-size: 10px;
+      font-weight: 800;
+    }
+    .qr-verify-box {
+      border: 1.5px solid #0f172a;
+      border-radius: 8px;
+      padding: 6px 8px;
+      text-align: center;
+      font-size: 9.5px;
+      font-weight: 800;
+      background: #f8fafc;
+      min-width: 110px;
+    }
+
+    /* ================= BACKGROUND QUEUE PROGRESS ================= */
+    .queue-banner {
+      display: none;
+      background: var(--primary-soft);
+      border: 1px solid var(--primary);
+      border-radius: 12px;
+      padding: 12px 16px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .queue-banner.active { display: flex; }
+    .progress-bar { flex: 1; height: 9px; background: var(--border); border-radius: 99px; overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--primary); transition: width 0.2s; }
+
+    /* ================= HISTORY TABLE ================= */
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 11px; }
+    table.hist-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    table.hist-table th, table.hist-table td {
+      text-align: right; padding: 9px 11px; border-bottom: 1px solid var(--border);
+    }
+    table.hist-table th { background: var(--surface-alt); color: var(--text-muted); font-size: 11.5px; font-weight: 800; }
+
+    /* ================= MODALS ================= */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(3px); display: none; align-items: center;
+      justify-content: center; z-index: 100; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: 100%; max-width: 560px; background: var(--surface);
+      border: 1px solid var(--border); border-radius: 16px; padding: 18px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.25); display: flex; flex-direction: column; gap: 12px;
+    }
+
+    .toast-container {
+      position: fixed; bottom: 20px; left: 20px; z-index: 120;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .toast {
+      background: #0f172a; color: #fff; padding: 10px 16px;
+      border-radius: 10px; font-size: 13px; font-weight: 600; box-shadow: var(--shadow-md);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ================= TOPBAR ================= -->
+  <header class="topbar">
+    <div class="brand-group">
+      <div class="logo-badge">🖨️</div>
+      <div class="brand-title">
+        <h1>مركز التقارير والمخرجات الرسمية (15 قالباً)</h1>
+        <span>ReportsCenterView • توثيق QR مشفر + ترويسة موحدة + تصدير Excel بمعادلات حية</span>
+      </div>
+    </div>
+
+    <nav class="nav-links">
+      <button class="nav-link" onclick="showToast('الانتقال إلى مركز القيادة')">📊 القيادة</button>
+      <button class="nav-link" onclick="showToast('الانتقال إلى سجل الطلاب')">🎓 الطلاب</button>
+      <button class="nav-link" onclick="showToast('الانتقال إلى الكنترول')">🔐 الكنترول</button>
+      <button class="nav-link" onclick="showToast('الانتقال إلى المساهمات المالية')">💰 المالية</button>
+      <button class="nav-link" onclick="showToast('الانتقال إلى استيراد الإكسل')">📥 ETL</button>
+      <button class="nav-link active">🖨️ مركز التقارير</button>
+    </nav>
+
+    <div class="topbar-right">
+      <button class="btn btn-primary" onclick="openModal('letterheadModal')">🏛️ إدارة الترويسة الرسمية</button>
+      <button id="themeToggle" class="icon-btn" title="تبديل الوضع الليلي">🌙</button>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- ================= BACKGROUND QUEUE PROGRESS BAR ================= -->
+    <div class="queue-banner" id="queueBanner">
+      <strong style="font-size:13px; color:var(--primary);" id="queueLabel">⏳ جاري تجهيز الدفعة المدمجة في الخلفية: صفحة 1 من 120...</strong>
+      <div class="progress-bar"><div class="progress-fill" id="queueFill" style="width:0%;"></div></div>
+      <span style="font-size:12px; font-weight:800;" id="queuePct">0%</span>
+    </div>
+
+    <!-- ================= 1. CATEGORIZED GALLERY (4 GROUPS - 15 TEMPLATES) ================= -->
+    <section class="card">
+      <div class="cat-tabs" id="catTabsBar"></div>
+      <div class="templates-grid" id="templatesGallery"></div>
+    </section>
+
+    <!-- ================= 2. SPLIT-VIEW: CONTROLS (RIGHT) + LIVE PREVIEW (LEFT) ================= -->
+    <section class="split-workspace">
+
+      <!-- RIGHT: FILTERS, PRIVACY TOGGLES & EXPORT ACTIONS -->
+      <aside class="card">
+        <div class="panel-section">
+          <div class="panel-title">🎯 1. نطاق التقرير وحالة الاعتماد</div>
+          <div class="form-grid">
+            <div class="form-group">
+              <label>الصف / الشعبة</label>
+              <select id="fltGrade" class="ctrl" onchange="renderLivePreview()">
+                <option>الثاني الثانوي (2/ث - أ)</option>
+                <option>الأول الأساسي (1/ب - أ)</option>
+                <option>كل صفوف المدرسة</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>الفترة الدراسية</label>
+              <select id="fltTerm" class="ctrl" onchange="renderLivePreview()">
+                <option>الفصل الدراسي الثاني 2026-2027</option>
+                <option>نصف العام 2026-2027</option>
+                <option>آخر العام (الختامي)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>حالة اعتماد الكنترول (ControlExamGradingView)</label>
+            <select id="fltLockState" class="ctrl" onchange="renderLivePreview()">
+              <option value="draft">⚠️ غير مقفل بعد (علامة مائية: مسودة للمراجعة)</option>
+              <option value="official">✅ مقفل ومعتمد نهائياً (الختم الرسمي + QR)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <div class="panel-title">👁️ 2. خيارات الأعمدة والخصوصية</div>
+          <div class="toggle-list">
+            <label><input type="checkbox" id="tgSecret" onchange="renderLivePreview()" /> إظهار الرقم السري (حساس - يُسجّل بالتدقيق)</label>
+            <label><input type="checkbox" id="tgRank" checked onchange="renderLivePreview()" /> إظهار ترتيب الطالب بجانب التقدير</label>
+            <label><input type="checkbox" id="tgPhoto" onchange="renderLivePreview()" /> إظهار صورة الطالب في البطاقة</label>
+            <label><input type="checkbox" id="tgExcludeIso" checked onchange="renderLivePreview()" /> استبعاد المنقولين والمستبعدين تلقائياً</label>
+            <label><input type="checkbox" id="tgSeal" checked onchange="renderLivePreview()" /> تضمين الختم الرسمي والتوقيع الإلكتروني</label>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <div class="panel-title">📐 3. إعدادات الطباعة والتصدير</div>
+          <div class="form-grid">
+            <div class="form-group">
+              <label>اتجاه وحجم الورق</label>
+              <select id="fltLayout" class="ctrl" onchange="renderLivePreview()">
+                <option value="portrait">A4 عمودي (Portrait)</option>
+                <option value="landscape">A4 / A3 أفقي (Landscape)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>تكرار ترويسة الجدول</label>
+              <input type="text" class="ctrl" value="مفعّل تلقائياً ✓" disabled />
+            </div>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:7px; margin-top:6px;">
+            <button class="btn btn-primary" onclick="exportSinglePDF()">🖨️ طباعة / تصدير PDF معتمد</button>
+            <button class="btn btn-warning" onclick="startBatchQueue()">📦 توليد جماعي مدمج (Merged Batch PDF)</button>
+            <button class="btn btn-success" onclick="openModal('excelExportModal')">📊 تصدير Excel رسمي (معادلات حية + RTL)</button>
+            <button class="btn" onclick="shareWhatsApp()">💬 مشاركة مباشرة عبر واتساب / طابعة Wi-Fi</button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- LEFT: LIVE DOCUMENT PREVIEW (PDF LIVE PREVIEW) -->
+      <div class="card" style="padding:12px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
+          <div style="font-size:14px; font-weight:800;" id="previewHeaderLabel">👁️ المعاينة الحية للقالب</div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <span class="tag tag-primary" id="previewLayoutBadge">A4 Portrait</span>
+            <span class="tag tag-purple" id="previewHashBadge">SHA-256: 9F4A...82C1</span>
+          </div>
+        </div>
+
+        <div class="preview-shell">
+          <div class="paper-sheet" id="livePaperSheet"></div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ================= 3. GENERATED REPORTS HISTORY & AUDIT ================= -->
+    <section class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
+        <h3 style="font-size:15px;">🗂️ أرشيف التقارير المُصدّرة (Generated Reports History)</h3>
+        <span class="tag tag-danger">🛡️ التصدير الحساس (السري/المالي) يُوثّق تلقائياً في Audit Log</span>
+      </div>
+      <div class="table-wrap">
+        <table class="hist-table">
+          <thead>
+            <tr>
+              <th>اسم التقرير والنسخة</th>
+              <th>النطاق والصيغة</th>
+              <th>الحالة الأمنية</th>
+              <th>تاريخ التوليد</th>
+              <th>إجراء فوري</th>
+            </tr>
+          </thead>
+          <tbody id="historyTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ================= MODAL 1: OFFICIAL LETTERHEAD MANAGER ================= -->
+  <div class="modal-backdrop" id="letterheadModal">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="font-size:15px;">🏛️ إدارة الترويسة الرسمية الموحدة (تُحقن في الـ 15 قالباً)</h3>
+        <button class="btn" onclick="closeModal('letterheadModal')">إغلاق</button>
+      </div>
+      <div class="form-group"><label>الترويسة اليمنى (الجمهورية / الوزارة / مكتب التربية)</label><input type="text" id="lhRight1" class="ctrl" value="الجمهورية اليمنية - وزارة التربية والتعليم" /></div>
+      <div class="form-group"><label>مكتب التربية بالمحافظة والمديرية</label><input type="text" id="lhRight2" class="ctrl" value="مكتب التربية والتعليم - مديرية عتمة" /></div>
+      <div class="form-group"><label>اسم المدرسة</label><input type="text" id="lhSchool" class="ctrl" value="مدرسة النور النموذجية الأساسية والثانوية" /></div>
+      <div class="form-group"><label>الترويسة اليسرى (العام الدراسي / الرقم المرجعي)</label><input type="text" id="lhLeft" class="ctrl" value="العام الدراسي: 2026 - 2027م" /></div>
+      <button class="btn btn-primary" onclick="saveLetterhead()">حفظ وتعميم الترويسة على جميع القوالب الـ 15</button>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 2: STRUCTURED EXCEL EXPORT ================= -->
+  <div class="modal-backdrop" id="excelExportModal">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="font-size:15px;">📊 تصدير Excel للتبادل الرسمي (Structured Workbook)</h3>
+        <button class="btn" onclick="closeModal('excelExportModal')">إغلاق</button>
+      </div>
+      <div class="toggle-list" style="background:var(--surface-alt); padding:12px; border-radius:10px; border:1px solid var(--border);">
+        <label><input type="checkbox" checked /> تضمين معادلات حية (=SUM, =AVERAGE) بدلاً من القيم الصماء</label>
+        <label><input type="checkbox" checked /> ملف متعدد التبويبات (Multi-Tab: تبويب لكل شعبة + ورقة ملخص عام)</label>
+        <label><input type="checkbox" checked /> فرض الاتجاه من اليمين لليسار (RTL) وترميز UTF-8 BOM للغة العربية</label>
+      </div>
+      <button class="btn btn-success" onclick="executeExcelExport()">📥 تنزيل ملف Excel الرسمي الآن (.xlsx)</button>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script>
+    // ================== 15 TEMPLATES IN 4 CATEGORIES ==================
+    const categories = [
+      { id: 'control', label: '🔐 الكنترول والنتائج (5)' },
+      { id: 'stats',   label: '📈 الإحصاء والتخطيط (2)' },
+      { id: 'ops',     label: '✅ الانضباط والخدمات (4)' },
+      { id: 'finance', label: '💰 المالية والمجتمع (4)' }
+    ];
+
+    const templates = [
+      // 1. الكنترول والنتائج (5)
+      { id: 'c1', cat: 'control', name: 'كشف درجات نصف العام', layout: 'landscape', sensitive: true,  signatories: ['مُعد الكشف', 'رئيس الكنترول', 'مدير المدرسة'] },
+      { id: 'c2', cat: 'control', name: 'كشف درجات آخر العام (البياضة)', layout: 'landscape', sensitive: true, signatories: ['مُعد الكشف', 'رئيس الكنترول', 'وكيل المدرسة', 'مدير المدرسة'] },
+      { id: 'c3', cat: 'control', name: 'بطاقة النتيجة الفردية (أساسي)', layout: 'portrait', sensitive: false, signatories: ['مربي الصف', 'رئيس الكنترول', 'مدير المدرسة'] },
+      { id: 'c4', cat: 'control', name: 'بطاقة النتيجة الفردية (ثانوي)', layout: 'portrait', sensitive: false, signatories: ['رئيس الكنترول', 'وكيل الثانوي', 'مدير المدرسة'] },
+      { id: 'c5', cat: 'control', name: 'كشف الصفوف والأوائل', layout: 'portrait', sensitive: false, signatories: ['رئيس الكنترول', 'مدير المدرسة'] },
+      // 2. الإحصاء والتخطيط (2)
+      { id: 's1', cat: 'stats', name: 'الإحصائية الختامية للعام الدراسي', layout: 'landscape', sensitive: false, signatories: ['مسؤول الإحصاء', 'مدير المدرسة', 'مندوب مكتب التربية'] },
+      { id: 's2', cat: 'stats', name: 'إحصائية القيد والنوع (ذكور/إناث)', layout: 'portrait', sensitive: false, signatories: ['شؤون الطلاب', 'مدير المدرسة'] },
+      // 3. الانضباط والخدمات (4)
+      { id: 'o1', cat: 'ops', name: 'كشف الغياب الشهري المعتمد', layout: 'landscape', sensitive: false, signatories: ['مراقب الدور', 'وكيل شؤون الطلاب'] },
+      { id: 'o2', cat: 'ops', name: 'كشف عُهد الكتب المدرسية', layout: 'landscape', sensitive: false, signatories: ['أمين المخزن', 'مدير المدرسة'] },
+      { id: 'o3', cat: 'ops', name: 'كشف نواقص الأرشيف والملفات', layout: 'portrait', sensitive: false, signatories: ['أمين السر', 'وكيل المدرسة'] },
+      { id: 'o4', cat: 'ops', name: 'كشف الشهادات السابقة (ش1–ش6)', layout: 'landscape', sensitive: false, signatories: ['أمين السر', 'مدير المدرسة'] },
+      // 4. المالية والمجتمع (4)
+      { id: 'f1', cat: 'finance', name: 'كشف المحصلات المالية', layout: 'portrait', sensitive: true, signatories: ['المحاسب', 'أمين الصندوق', 'مدير المدرسة'] },
+      { id: 'f2', cat: 'finance', name: 'كشف المساهمات المجتمعية', layout: 'portrait', sensitive: true, signatories: ['المحاسب', 'رئيس مجلس الآباء', 'مدير المدرسة'] },
+      { id: 'f3', cat: 'finance', name: 'كشف الذمم التفصيلي (له / عليه)', layout: 'landscape', sensitive: true, signatories: ['المحاسب المالي', 'المراجع الداخلي', 'مدير المدرسة'] },
+      { id: 'f4', cat: 'finance', name: 'خلاصة الصندوق اليومي (Z-Report)', layout: 'portrait', sensitive: true, signatories: ['أمين الصندوق', 'المحاسب', 'مدير المدرسة'] }
+    ];
+
+    let letterhead = {
+      right1: 'الجمهورية اليمنية - وزارة التربية والتعليم',
+      right2: 'مكتب التربية والتعليم - مديرية عتمة',
+      school: 'مدرسة النور النموذجية الأساسية والثانوية',
+      left:   'العام الدراسي: 2026 - 2027م'
+    };
+
+    let activeCat = 'control';
+    let selectedTplId = 'c2';
+
+    let exportHistory = [
+      { name: 'الإحصائية الختامية - نسخة 2', scope: 'كل الصفوف • PDF (A3)', security: 'معتمد رسمياً + QR', date: '2026-12-16 09:40 ص' },
+      { name: 'كشف الذمم التفصيلي (له / عليه)', scope: 'ريال يمني • Excel معادلات', security: 'حساس (موثّق بـ Audit Log)', date: '2026-12-15 01:15 م' }
+    ];
+
+    // ================== RENDER GALLERY ==================
+    function renderCategories() {
+      document.getElementById('catTabsBar').innerHTML = categories.map(c => `
+        <button class="cat-btn ${activeCat === c.id ? 'active' : ''}" onclick="selectCategory('${c.id}')">${c.label}</button>
+      `).join('');
+
+      const list = templates.filter(t => t.cat === activeCat);
+      document.getElementById('templatesGallery').innerHTML = list.map(t => `
+        <button class="tpl-card ${selectedTplId === t.id ? 'selected' : ''}" onclick="selectTemplate('${t.id}')">
+          <strong>${t.name}</strong>
+          <div class="tpl-meta">
+            <span>${t.layout === 'landscape' ? '📐 أفقي' : '📄 عمودي'}</span>
+            ${t.sensitive ? '<span class="tag tag-danger" style="font-size:10px;">حساس</span>' : '<span class="tag tag-success" style="font-size:10px;">قياسي</span>'}
+          </div>
+        </button>
+      `).join('');
+    }
+
+    function selectCategory(catId) {
+      activeCat = catId;
+      const first = templates.find(t => t.cat === catId);
+      if (first) selectTemplate(first.id);
+      renderCategories();
+    }
+
+    function selectTemplate(id) {
+      selectedTplId = id;
+      const tpl = templates.find(t => t.id === id);
+      document.getElementById('fltLayout').value = tpl.layout;
+      renderCategories();
+      renderLivePreview();
+    }
+
+    // ================== RENDER LIVE PAPER PREVIEW ==================
+    function renderLivePreview() {
+      const tpl = templates.find(t => t.id === selectedTplId);
+      const grade = document.getElementById('fltGrade').value;
+      const term = document.getElementById('fltTerm').value;
+      const isDraft = document.getElementById('fltLockState').value === 'draft';
+      const showSecret = document.getElementById('tgSecret').checked;
+      const showRank = document.getElementById('tgRank').checked;
+      const showPhoto = document.getElementById('tgPhoto').checked;
+      const excludeIso = document.getElementById('tgExcludeIso').checked;
+      const showSeal = document.getElementById('tgSeal').checked;
+      const layout = document.getElementById('fltLayout').value;
+
+      const sheet = document.getElementById('livePaperSheet');
+      sheet.className = `paper-sheet ${layout === 'landscape' ? 'landscape' : ''}`;
+      document.getElementById('previewHeaderLabel').textContent = `👁️ المعاينة الحية: ${tpl.name}`;
+      document.getElementById('previewLayoutBadge').textContent = layout === 'landscape' ? 'A4 / A3 Landscape (أفقي)' : 'A4 Portrait (عمودي)';
+
+      // Generate sample table depending on category
+      let bodyHtml = '';
+      if (tpl.cat === 'finance') {
+        bodyHtml = `
+          <table class="paper-table">
+            <thead><tr><th>م</th><th>اسم الطالب / ولي الأمر</th><th>الاستحقاق (عليه)</th><th>المدفوع / الإعفاء (له)</th><th>الرصيد الصريح</th></tr></thead>
+            <tbody>
+              <tr><td>1</td><td>عمر طارق الحربي</td><td>12,000 ر.ي</td><td>7,000 ر.ي</td><td style="color:#dc2626;font-weight:800;">عليه: 5,000 ر.ي</td></tr>
+              <tr><td>2</td><td>أحمد طارق الحربي</td><td>10,000 ر.ي</td><td>12,000 ر.ي</td><td style="color:#059669;font-weight:800;">له: 2,000 ر.ي</td></tr>
+              <tr><td>3</td><td>ياسر علي القحطاني</td><td>10,000 ر.ي</td><td>10,000 ر.ي (إعفاء)</td><td>خالص الذمة (0)</td></tr>
+            </tbody>
+          </table>`;
+      } else if (tpl.cat === 'ops') {
+        bodyHtml = `
+          <table class="paper-table">
+            <thead><tr><th>م</th><th>اسم الطالب</th><th>الحالة</th><th>التفاصيل التشغيلية</th><th>الملاحظات</th></tr></thead>
+            <tbody>
+              <tr><td>1</td><td>عمر طارق الحربي</td><td>منتظم</td><td>الحضور: 86% • الكتب: ناقص الفيزياء</td><td>إنذار غياب مستوى 1</td></tr>
+              <tr><td>2</td><td>ياسر علي القحطاني</td><td>منتظم</td><td>الحضور: 96% • الأرشيف: 100% مكتمل</td><td>سليم ومستقر</td></tr>
+              ${!excludeIso ? `<tr style="background:#fef2f2;"><td>3</td><td>ماجد فهد العنزي</td><td>مستبعد</td><td>معزول من الكشوف</td><td>متوقف</td></tr>` : ''}
+            </tbody>
+          </table>`;
+      } else {
+        bodyHtml = `
+          <table class="paper-table">
+            <thead>
+              <tr>
+                <th>م</th>
+                ${showPhoto ? '<th>الصورة</th>' : ''}
+                <th>اسم الطالب</th>
+                <th>رقم الجلوس</th>
+                ${showSecret ? '<th style="background:#fef2f2;color:#dc2626;">الرقم السري</th>' : ''}
+                <th>أعمال السنة (40)</th>
+                <th>النهائي (60)</th>
+                <th>المجموع (100)</th>
+                ${showRank ? '<th>الترتيب والتقدير</th>' : '<th>التقدير</th>'}
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>1</td>
+                ${showPhoto ? '<td>👤</td>' : ''}
+                <td><strong>ياسر علي القحطاني</strong></td>
+                <td>1001</td>
+                ${showSecret ? '<td style="color:#dc2626;font-weight:800;">#8412</td>' : ''}
+                <td>38</td><td>55</td><td><strong>93</strong></td>
+                <td>${showRank ? 'الأول • ممتاز' : 'ممتاز'}</td>
+              </tr>
+              <tr>
+                <td>2</td>
+                ${showPhoto ? '<td>👤</td>' : ''}
+                <td><strong>عمر طارق الحربي</strong></td>
+                <td>1003</td>
+                ${showSecret ? '<td style="color:#dc2626;font-weight:800;">#6104</td>' : ''}
+                <td>30</td><td>48</td><td><strong>78</strong></td>
+                <td>${showRank ? 'الثاني • جيد جداً' : 'جيد جداً'}</td>
+              </tr>
+              ${!excludeIso ? `<tr style="background:#fef2f2;"><td>3</td>${showPhoto ? '<td>👤</td>' : ''}<td>خالد سعد الدوسري (منقول)</td><td>—</td>${showSecret ? '<td>—</td>' : ''}<td>—</td><td>—</td><td>—</td><td>منقول</td></tr>` : ''}
+            </tbody>
+          </table>`;
+      }
+
+      const sigsHtml = tpl.signatories.map(s => `
+        <div>
+          <div>${s}</div>
+          <div style="margin-top:16px; color:#64748b;">_______________</div>
+          ${!isDraft && showSeal && s.includes('مدير') ? `<div class="official-seal">✓ الختم الرسمي للمدرسة</div>` : ''}
+        </div>
+      `).join('');
+
+      sheet.innerHTML = `
+        ${isDraft ? `<div class="draft-watermark"><span>مسودة للمراجعة - غير معتمدة رسمياً</span></div>` : ''}
+        <div class="paper-header">
+          <div class="ph-col">
+            <div>${letterhead.right1}</div>
+            <div>${letterhead.right2}</div>
+            <div style="color:#1d4ed8;">${letterhead.school}</div>
+          </div>
+          <div class="ph-center">
+            <div class="school-emblem">ن</div>
+            <div style="font-size:10px; font-weight:800;">ترويسة موحدة</div>
+          </div>
+          <div class="ph-col" style="text-align:left;">
+            <div>${letterhead.left}</div>
+            <div>تاريخ الطباعة: 2026/12/16</div>
+            <div>المرجع: REF-${tpl.id.toUpperCase()}-2026</div>
+          </div>
+        </div>
+
+        <div class="paper-title-bar">
+          <h2>${tpl.name}</h2>
+          <span>النطاق: ${grade} • ${term} ${excludeIso ? '• (مستبعدو القيد معزولون)' : ''}</span>
+        </div>
+
+        ${bodyHtml}
+
+        <div class="paper-footer">
+          <div class="signatories-row">${sigsHtml}</div>
+          <div class="qr-verify-box">
+            <div style="font-size:18px; line-height:1;">▦</div>
+            <div>QR تحقق رقمي</div>
+            <div style="font-family:monospace; font-size:8.5px; color:#475569;">HASH:9F4A82C1</div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ================== LETTERHEAD, BATCH QUEUE & EXPORTS ==================
+    function saveLetterhead() {
+      letterhead.right1 = document.getElementById('lhRight1').value;
+      letterhead.right2 = document.getElementById('lhRight2').value;
+      letterhead.school = document.getElementById('lhSchool').value;
+      letterhead.left   = document.getElementById('lhLeft').value;
+      closeModal('letterheadModal');
+      showToast('🏛️ تم تحديث الترويسة الرسمية وحقنها في جميع القوالب الـ 15');
+      renderLivePreview();
+    }
+
+    function exportSinglePDF() {
+      const tpl = templates.find(t => t.id === selectedTplId);
+      const isDraft = document.getElementById('fltLockState').value === 'draft';
+      const showSecret = document.getElementById('tgSecret').checked;
+      addHistory(tpl.name, `${document.getElementById('fltGrade').value} • PDF`, (tpl.sensitive || showSecret) ? 'حساس (موثّق بـ Audit Log)' : (isDraft ? 'مسودة للمراجعة' : 'معتمد رسمياً + QR'));
+      showToast(`🖨️ تم توليد (${tpl.name}) بنجاح${(tpl.sensitive || showSecret) ? ' وتوثيق التصدير الحساس في Audit Log' : ''}`);
+    }
+
+    function startBatchQueue() {
+      const banner = document.getElementById('queueBanner');
+      const fill = document.getElementById('queueFill');
+      const label = document.getElementById('queueLabel');
+      const pctEl = document.getElementById('queuePct');
+      banner.classList.add('active');
+      let page = 0, total = 120;
+      const timer = setInterval(() => {
+        page += 15;
+        if (page > total) page = total;
+        const pct = Math.round((page / total) * 100);
+        fill.style.width = `${pct}%`;
+        pctEl.textContent = `${pct}%`;
+        label.textContent = `⏳ جاري تجهيز الدفعة المدمجة (Merged Batch PDF) في الخلفية: صفحة ${page} من ${total}...`;
+        if (page >= total) {
+          clearInterval(timer);
+          setTimeout(() => {
+            banner.classList.remove('active');
+            addHistory('دفعة بطاقات النتائج المدمجة (كل الصف)', '120 صفحة • Merged PDF', 'معتمد رسمياً + QR');
+            showToast('✅ اكتمل توليد الملف المدمج (120 صفحة جاهزة للطباعة والقص) وأُضيف للأرشيف');
+          }, 500);
+        }
+      }, 220);
+    }
+
+    function executeExcelExport() {
+      const tpl = templates.find(t => t.id === selectedTplId);
+      closeModal('excelExportModal');
+      addHistory(`${tpl.name} (Workbook)`, 'Multi-Tab Excel • معادلات حية RTL', tpl.sensitive ? 'حساس (موثّق بـ Audit Log)' : 'تبادل رسمي');
+      showToast(`📊 تم تصدير (${tpl.name}.xlsx) بالمعادلات الحية (=SUM/=AVERAGE) وترميز عربي RTL`);
+    }
+
+    function shareWhatsApp() {
+      const tpl = templates.find(t => t.id === selectedTplId);
+      showToast(`💬 تم تجهيز رابط/صورة (${tpl.name}) للمشاركة الفورية عبر واتساب أو الطابعة الشبكية`);
+    }
+
+    function addHistory(name, scope, security) {
+      const now = new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' });
+      exportHistory.unshift({ name, scope, security, date: `اليوم ${now}` });
+      renderHistory();
+    }
+
+    function renderHistory() {
+      document.getElementById('historyTableBody').innerHTML = exportHistory.map(h => `
+        <tr>
+          <td><strong>${h.name}</strong></td>
+          <td>${h.scope}</td>
+          <td><span class="tag ${h.security.includes('حساس') ? 'tag-danger' : (h.security.includes('مسودة') ? 'tag-warning' : 'tag-success')}">${h.security}</span></td>
+          <td>${h.date}</td>
+          <td>
+            <button class="btn" style="padding:3px 8px;" onclick="showToast('🖨️ إعادة طباعة فورية لـ: ${h.name}')">🖨️ إعادة طباعة</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function openModal(id) { document.getElementById(id).classList.add('open'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+    function showToast(msg) {
+      const el = document.createElement('div');
+      el.className = 'toast';
+      el.textContent = msg;
+      document.getElementById('toastContainer').appendChild(el);
+      setTimeout(() => el.remove(), 3600);
+    }
+
+    document.getElementById('themeToggle').addEventListener('click', () => {
+      document.body.classList.toggle('dark');
+      document.getElementById('themeToggle').textContent = document.body.classList.contains('dark') ? '☀️' : '🌙';
+    });
+
+    renderCategories();
+    renderLivePreview();
+    renderHistory();
+  </script>
+</body>
+</html>

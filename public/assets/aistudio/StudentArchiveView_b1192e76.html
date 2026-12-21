@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>الأرشفة الإلكترونية وحوكمة المستندات | StudentArchiveView</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --primary: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --warning: #d97706;
+      --warning-soft: #fffbeb;
+      --success: #059669;
+      --success-soft: #ecfdf5;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.08);
+      --radius: 14px;
+    }
+
+    body.dark {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-alt: #1e293b;
+      --border: #1f2937;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-soft: rgba(59, 130, 246, 0.14);
+      --danger: #f87171;
+      --danger-soft: rgba(239, 68, 68, 0.14);
+      --warning: #fbbf24;
+      --warning-soft: rgba(245, 158, 11, 0.14);
+      --success: #34d399;
+      --success-soft: rgba(16, 185, 129, 0.14);
+      --purple: #a78bfa;
+      --purple-soft: rgba(139, 92, 246, 0.14);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding-bottom: 40px;
+      transition: background 0.2s, color 0.2s;
+    }
+
+    /* ================= TOPBAR (LINKED WITH ALL SCREENS) ================= */
+    .topbar {
+      position: sticky; top: 0; z-index: 50;
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 10px 20px; display: flex; flex-wrap: wrap;
+      align-items: center; justify-content: space-between; gap: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+    .brand-group { display: flex; align-items: center; gap: 12px; }
+    .logo-badge {
+      width: 40px; height: 40px; border-radius: 11px;
+      background: linear-gradient(135deg, #1d4ed8, #4f46e5);
+      color: #fff; display: grid; place-items: center;
+      font-weight: 800; font-size: 18px; flex-shrink: 0;
+    }
+    .brand-title h1 { font-size: 15px; font-weight: 800; line-height: 1.2; }
+    .brand-title span { font-size: 12px; color: var(--text-muted); }
+
+    .nav-links {
+      display: flex; flex-wrap: wrap; background: var(--surface-alt);
+      border: 1px solid var(--border); padding: 4px; border-radius: 11px; gap: 4px;
+    }
+    .nav-link {
+      font-family: inherit; font-size: 12.5px; font-weight: 700;
+      padding: 6px 12px; border-radius: 8px; border: none;
+      background: transparent; color: var(--text-muted); cursor: pointer;
+    }
+    .nav-link.active { background: var(--surface); color: var(--primary); box-shadow: var(--shadow-sm); }
+
+    .topbar-right { display: flex; align-items: center; gap: 8px; }
+    .icon-btn {
+      background: var(--surface-alt); border: 1px solid var(--border);
+      color: var(--text); width: 34px; height: 34px; border-radius: 9px;
+      cursor: pointer; display: grid; place-items: center; font-size: 15px;
+    }
+
+    /* ================= LAYOUT ================= */
+    .container {
+      max-width: 1460px; margin: 0 auto; padding: 18px 20px;
+      display: flex; flex-direction: column; gap: 16px;
+    }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow-sm);
+    }
+
+    /* ================= KPI STRIP ================= */
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px;
+    }
+    @media (max-width: 1024px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 600px) { .kpi-grid { grid-template-columns: 1fr; } }
+
+    .kpi-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .kpi-label { font-size: 12px; font-weight: 700; color: var(--text-muted); display: flex; justify-content: space-between; }
+    .kpi-val { font-size: 22px; font-weight: 800; }
+    .progress-bar { width: 100%; height: 7px; background: var(--border); border-radius: 99px; overflow: hidden; }
+    .progress-fill { height: 100%; border-radius: 99px; transition: width 0.3s; }
+
+    /* ================= TOOLBAR & LEGEND ================= */
+    .toolbar {
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px; margin-bottom: 12px;
+    }
+    .toolbar-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    .legend-bar {
+      display: flex; flex-wrap: wrap; gap: 12px; align-items: center;
+      background: var(--surface-alt); border: 1px solid var(--border);
+      padding: 8px 14px; border-radius: 10px; font-size: 12px; font-weight: 700;
+      margin-bottom: 12px;
+    }
+
+    input.ctrl, select.ctrl, textarea.ctrl {
+      font-family: inherit; font-size: 13px; font-weight: 600;
+      background: var(--surface-alt); color: var(--text);
+      border: 1px solid var(--border); border-radius: 9px;
+      padding: 7px 11px; outline: none;
+    }
+    input.ctrl:focus, select.ctrl:focus, textarea.ctrl:focus { border-color: var(--primary); }
+
+    .btn {
+      font-family: inherit; font-size: 12px; font-weight: 700;
+      padding: 6px 11px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); cursor: pointer; transition: all 0.15s;
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    .btn:hover { background: var(--surface-alt); border-color: var(--primary); }
+    .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-success { background: var(--success); color: #fff; border-color: var(--success); }
+    .btn-warning { background: var(--warning-soft); color: var(--warning); border-color: rgba(217,119,6,0.35); }
+    .btn-danger { background: var(--danger-soft); color: var(--danger); border-color: rgba(220,38,38,0.35); }
+
+    .tag {
+      font-size: 11px; font-weight: 700; padding: 2px 7px;
+      border-radius: 6px; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px;
+    }
+    .tag-danger { background: var(--danger-soft); color: var(--danger); }
+    .tag-warning { background: var(--warning-soft); color: var(--warning); }
+    .tag-success { background: var(--success-soft); color: var(--success); }
+    .tag-primary { background: var(--primary-soft); color: var(--primary); }
+    .tag-purple { background: var(--purple-soft); color: var(--purple); }
+
+    /* ================= VISUAL STATUS MATRIX TABLE ================= */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td {
+      text-align: center; padding: 9px 7px;
+      border-bottom: 1px solid var(--border); vertical-align: middle;
+    }
+    th:first-child, td:first-child { text-align: right; min-width: 210px; }
+    th { background: var(--surface-alt); color: var(--text-muted); font-size: 11.5px; font-weight: 800; white-space: nowrap; }
+    tr:hover td { background: var(--surface-alt); }
+
+    .matrix-cell {
+      width: 34px; height: 34px; border-radius: 9px;
+      border: 1px solid var(--border); background: var(--surface);
+      display: inline-grid; place-items: center; cursor: pointer;
+      font-size: 15px; transition: transform 0.12s, box-shadow 0.12s;
+      position: relative;
+    }
+    .matrix-cell:hover { transform: scale(1.1); box-shadow: var(--shadow-sm); border-color: var(--primary); }
+    .matrix-cell.na { opacity: 0.45; cursor: not-allowed; background: var(--surface-alt); }
+    .matrix-cell.verified::after {
+      content: '✓'; position: absolute; bottom: -4px; left: -4px;
+      width: 14px; height: 14px; border-radius: 50%;
+      background: var(--success); color: #fff; font-size: 9px; font-weight: 800;
+      display: grid; place-items: center;
+    }
+
+    /* ================= MODALS ================= */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(3px); display: none; align-items: center;
+      justify-content: center; z-index: 100; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; padding: 18px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .form-group { display: flex; flex-direction: column; gap: 4px; }
+    .form-group label { font-size: 12px; font-weight: 700; color: var(--text-muted); }
+
+    .scan-preview {
+      border: 2px dashed var(--border); border-radius: 12px; padding: 16px;
+      text-align: center; background: var(--surface-alt);
+      display: flex; flex-direction: column; align-items: center; gap: 8px;
+    }
+    .alert-box {
+      padding: 10px 12px; border-radius: 10px; font-size: 12.5px; font-weight: 700;
+    }
+    .alert-danger { background: var(--danger-soft); color: var(--danger); }
+    .alert-warning { background: var(--warning-soft); color: var(--warning); }
+    .alert-success { background: var(--success-soft); color: var(--success); }
+
+    .receipt-box {
+      border: 1px solid var(--border); border-radius: 12px; padding: 14px;
+      background: var(--surface-alt); font-size: 13px;
+    }
+
+    .toast-container {
+      position: fixed; bottom: 20px; left: 20px; z-index: 120;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .toast {
+      background: #0f172a; color: #fff; padding: 10px 16px;
+      border-radius: 10px; font-size: 13px; font-weight: 600; box-shadow: var(--shadow-md);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ================= TOPBAR (LINKED WITH PREVIOUS SCREENS) ================= -->
+  <header class="topbar">
+    <div class="brand-group">
+      <div class="logo-badge">🗂️</div>
+      <div class="brand-title">
+        <h1>الأرشفة الإلكترونية وحوكمة المستندات</h1>
+        <span>StudentArchiveView • مصفوفة استحقاق ديناميكية + عهدة ورقية + خزنة رقمية</span>
+      </div>
+    </div>
+
+    <nav class="nav-links">
+      <button class="nav-link" onclick="showToast('الانتقال إلى مركز القيادة (DashboardHomeView)')">📊 مركز القيادة</button>
+      <button class="nav-link" onclick="showToast('الانتقال إلى الحوكمة والتدقيق (UsersRolesAuditView)')">🛡️ الحوكمة</button>
+      <button class="nav-link" onclick="showToast('الانتقال إلى سجل الطلاب (StudentsRegistryView)')">🎓 سجل الطلاب</button>
+      <button class="nav-link active">🗂️ أرشيف المستندات</button>
+    </nav>
+
+    <div class="topbar-right">
+      <button id="themeToggle" class="icon-btn" title="تبديل الوضع الليلي">🌙</button>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- ================= 1. ARCHIVE COMPLETENESS & COMPLIANCE KPIs ================= -->
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label"><span>نسبة اكتمال الأرشيف العام</span><span class="tag tag-primary" id="kpiAvgBadge">0%</span></div>
+        <div class="kpi-val" id="kpiAvgVal">0%</div>
+        <div class="progress-bar"><div class="progress-fill" id="kpiAvgBar" style="width:0%; background:var(--primary);"></div></div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>ملفات منتهية مهلة الاستكمال</span><span class="tag tag-danger">حرج</span></div>
+        <div class="kpi-val" style="color:var(--danger);" id="kpiOverdueVal">1 طالب</div>
+        <div style="font-size:11.5px; color:var(--text-muted);">مُقيّد من طباعة الشهادة النهائية</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>وثائق مُعارة / مسحوبة مؤقتاً</span><span class="tag tag-warning">عُهدة ورقية</span></div>
+        <div class="kpi-val" style="color:var(--warning);" id="kpiBorrowedVal">1 وثيقة</div>
+        <div style="font-size:11.5px; color:var(--text-muted);">تنبيه آلي عند تأخر الإرجاع</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>التقارير الرقابية السريعة</span><span class="tag tag-success">تصدير</span></div>
+        <div style="display:flex; gap:6px; margin-top:4px; flex-wrap:wrap;">
+          <button class="btn btn-primary" onclick="showToast('📋 تم توليد كشف النواقص المجمع حسب الفصول لمربي الشعب (PDF)')">📋 كشف النواقص</button>
+          <button class="btn" onclick="showToast('📦 تم تصدير تقرير الجرد المكاني للخزائن والرفوف')">📦 جرد الخزائن</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 2. VISUAL STATUS MATRIX CARD ================= -->
+    <section class="card">
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <input type="text" id="searchInput" class="ctrl" style="min-width:230px;" placeholder="🔍 بحث باسم الطالب أو موقع الخزانة..." />
+          <select id="gradeFilter" class="ctrl" onchange="renderMatrix()">
+            <option value="all">كل الصفوف</option>
+            <option value="1">الصف الأول الأساسي (ش1-ش6 معطلة)</option>
+            <option value="3">الصف الثالث الأساسي</option>
+            <option value="5">الصف الخامس الأساسي</option>
+          </select>
+          <label style="display:flex; align-items:center; gap:6px; font-size:12.5px; font-weight:700; cursor:pointer;">
+            <input type="checkbox" id="onlyMissingCheck" onchange="renderMatrix()" />
+            عرض ذوي النواقص فقط
+          </label>
+        </div>
+        <div class="toolbar-group">
+          <span style="font-size:12px; color:var(--text-muted);">💡 انقر على أي رمز في المصفوفة للمعاينة أو الرفع أو الاستعارة</span>
+        </div>
+      </div>
+
+      <!-- دليل الرموز اللونية -->
+      <div class="legend-bar">
+        <span>🟢 أصل موجود ومطابق (✓ معتمد)</span>
+        <span>🟡 صورة / ناقص جزئياً</span>
+        <span>🔴 غير موجود (مطلوب)</span>
+        <span>📤 مُعار مؤقتاً (عُهدة)</span>
+        <span>⚪ غير مطلوب لهذا الصف (N/A)</span>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>الطالب • الصف • موقع الخزانة</th>
+              <th>الملف</th>
+              <th>الميلاد</th>
+              <th>الصحية</th>
+              <th>وثيقة النقل</th>
+              <th>ش1</th>
+              <th>ش2</th>
+              <th>ش3</th>
+              <th>ش4</th>
+              <th>ش5</th>
+              <th>ش6</th>
+              <th>الاكتمال والمهلة</th>
+              <th>إجراءات الأرشيف</th>
+            </tr>
+          </thead>
+          <tbody id="matrixTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ================= MODAL 1: DOCUMENT CELL INSPECTOR (VAULT + VERIFY + CHECKOUT) ================= -->
+  <div class="modal-backdrop" id="docModal">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="font-size:15px;" id="docModalTitle">📄 إدارة الوثيقة</h3>
+        <button class="btn" onclick="closeModal('docModal')">إغلاق</button>
+      </div>
+      <div id="docModalStudentInfo" style="font-size:12.5px; color:var(--text-muted); font-weight:700;"></div>
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label>حالة الوثيقة</label>
+          <select id="dmStatus" class="ctrl">
+            <option value="ok">🟢 أصل موجود</option>
+            <option value="partial">🟡 صورة فقط / ناقص جزئياً</option>
+            <option value="missing">🔴 غير موجود (مطلوب)</option>
+            <option value="borrowed">📤 مُعار / مسحوب مؤقتاً</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>نوع النسخة المستلمة</label>
+          <select id="dmCopyType" class="ctrl">
+            <option value="أصل">أصل رسمي</option>
+            <option value="صورة طبق الأصل">صورة طبق الأصل</option>
+            <option value="صورة عادية">صورة عادية (بانتظار الأصل)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- خزنة المسح الضوئي والمعاينة -->
+      <div class="scan-preview">
+        <div id="scanPreviewStatus" style="font-size:13px; font-weight:800;">📄 لم يتم إرفاق نسخة رقمية بعد</div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
+          <button class="btn btn-primary" onclick="simulateScan('كاميرا الجوال (قص وتحسين تلقائي)')">📷 مسح سريع بالكاميرا</button>
+          <button class="btn" onclick="simulateScan('ملف PDF ممسوح ضوئياً')">📎 رفع ملف PDF / صورة</button>
+        </div>
+      </div>
+
+      <!-- سجل الاستعارة المؤقتة -->
+      <div id="checkoutFields" style="display:none; background:var(--warning-soft); padding:10px; border-radius:10px;">
+        <div style="font-size:12.5px; font-weight:800; color:var(--warning); margin-bottom:6px;">📤 بيانات سحب واستعارة الوثيقة (العُهدة الورقية)</div>
+        <div class="form-grid">
+          <div class="form-group"><label>المستلم والغرض</label><input type="text" id="dmBorrowNote" class="ctrl" placeholder="ولي الأمر - استخراج جواز سفر" /></div>
+          <div class="form-group"><label>تاريخ الإرجاع المتوقع</label><input type="date" id="dmReturnDate" class="ctrl" value="2026-12-23" /></div>
+        </div>
+      </div>
+
+      <!-- ضابط الاعتماد والمطابقة -->
+      <label style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:700; padding:8px 10px; background:var(--surface-alt); border-radius:9px; border:1px solid var(--border); cursor:pointer;">
+        <input type="checkbox" id="dmVerified" />
+        ✓ اعتماد ومطابقة أمين السر / المدير (مُطابق للأصل)
+      </label>
+
+      <button class="btn btn-primary" onclick="saveDocChanges()">حفظ تحديث الوثيقة</button>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 2: ONE-CLICK PARENT NOTIFICATION / SLIP ================= -->
+  <div class="modal-backdrop" id="notifyModal">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="font-size:15px;">💬 إشعار النواقص لولي الأمر (واتساب / قصاصة ورقية)</h3>
+        <button class="btn" onclick="closeModal('notifyModal')">إغلاق</button>
+      </div>
+      <textarea id="notifyMessageText" class="ctrl" rows="6" style="line-height:1.7;"></textarea>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-success" style="flex:1;" onclick="closeModal('notifyModal'); showToast('💬 تم إرسال رسالة النواقص عبر الواتساب بنجاح')">💬 إرسال عبر واتساب</button>
+        <button class="btn" onclick="closeModal('notifyModal'); showToast('🖨️ جاري طباعة قصاصة التنبيه الورقية لتسليمها للطالب')">🖨️ طباعة قصاصة ورقية</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 3: HANDOVER RECEIPT (إقرار تسليم وإخلاء طرف) ================= -->
+  <div class="modal-backdrop" id="handoverModal">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="font-size:15px;">📜 سند تسليم ملف وإخلاء طرف (Handover Receipt)</h3>
+        <button class="btn" onclick="closeModal('handoverModal')">إغلاق</button>
+      </div>
+      <div class="receipt-box" id="handoverReceiptBody"></div>
+      <button class="btn btn-primary" onclick="closeModal('handoverModal'); showToast('🖨️ تم طباعة سند تسليم الملف وتوثيق إخلاء مسؤولية المدرسة')">🖨️ طباعة السند للتوقيع</button>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script>
+    const docKeys = [
+      { key: 'folder', label: 'الملف' },
+      { key: 'birth',  label: 'شهادة الميلاد' },
+      { key: 'health', label: 'البطاقة الصحية' },
+      { key: 'transfer', label: 'وثيقة النقل' },
+      { key: 'sh1', label: 'شهادة ش1' },
+      { key: 'sh2', label: 'شهادة ش2' },
+      { key: 'sh3', label: 'شهادة ش3' },
+      { key: 'sh4', label: 'شهادة ش4' },
+      { key: 'sh5', label: 'شهادة ش5' },
+      { key: 'sh6', label: 'شهادة ش6' }
+    ];
+
+    // بيانات طلاب تبرز قواعد الاستحقاق الديناميكية (الصف 1، الصف 3 معيد، الصف 5 وافد، منقول)
+    let archiveStudents = [
+      {
+        id: 'ST-3001', name: 'ريان فهد الشمري', gradeNum: 1, gradeLabel: '1/ب - أ', status: 'مستجد',
+        location: 'خزانة A - رف 1 - ملف 12', deadline: '2026-12-25', overdue: false,
+        docs: {
+          folder: { st: 'ok', copy: 'أصل', verified: true, scan: 'ملف_ريان.pdf' },
+          birth:  { st: 'ok', copy: 'أصل', verified: true, scan: 'ميلاد_ريان.jpg' },
+          health: { st: 'missing', copy: 'صورة عادية', verified: false, scan: null }
+        }
+      },
+      {
+        id: 'ST-2205', name: 'أحمد طارق الحربي', gradeNum: 5, gradeLabel: '5/ب - أ', status: 'وافد',
+        location: 'خزانة B - رف 3 - ملف 42', deadline: '2026-12-10', overdue: true,
+        docs: {
+          folder:   { st: 'ok', copy: 'أصل', verified: true, scan: 'ملف.pdf' },
+          birth:    { st: 'borrowed', copy: 'أصل', verified: true, scan: 'ميلاد.jpg', borrowNote: 'ولي الأمر - استخراج جواز سفر', returnDate: '2026-12-14' },
+          health:   { st: 'ok', copy: 'أصل', verified: false, scan: null },
+          transfer: { st: 'missing', copy: 'صورة عادية', verified: false, scan: null },
+          sh1: { st: 'ok', copy: 'أصل', verified: true, scan: 'ش1.pdf' },
+          sh2: { st: 'ok', copy: 'أصل', verified: true, scan: 'ش2.pdf' },
+          sh3: { st: 'ok', copy: 'صورة طبق الأصل', verified: true, scan: 'ش3.pdf' },
+          sh4: { st: 'partial', copy: 'صورة عادية', verified: false, scan: 'ش4_صورة.jpg' }
+        }
+      },
+      {
+        id: 'ST-2110', name: 'ياسر علي القحطاني', gradeNum: 3, gradeLabel: '3/ب - ب', status: 'معيد',
+        location: 'خزانة A - رف 4 - ملف 08', deadline: null, overdue: false,
+        docs: {
+          folder: { st: 'ok', copy: 'أصل', verified: true, scan: 'ملف.pdf' },
+          birth:  { st: 'ok', copy: 'أصل', verified: true, scan: 'ميلاد.pdf' },
+          health: { st: 'ok', copy: 'أصل', verified: true, scan: 'صحية.pdf' },
+          sh1:    { st: 'ok', copy: 'أصل (داخلي تلقائي)', verified: true, scan: 'أرشيف_النظام.pdf' },
+          sh2:    { st: 'ok', copy: 'أصل (داخلي تلقائي)', verified: true, scan: 'أرشيف_النظام.pdf' }
+        }
+      },
+      {
+        id: 'ST-1890', name: 'خالد سعد الدوسري', gradeNum: 5, gradeLabel: '5/ب - ج', status: 'منقول',
+        location: 'خزانة الأرشيف - رف 2', deadline: null, overdue: false,
+        docs: {
+          folder: { st: 'ok', copy: 'أصل', verified: true, scan: 'ملف.pdf' },
+          birth:  { st: 'ok', copy: 'أصل', verified: true, scan: 'ميلاد.pdf' },
+          health: { st: 'ok', copy: 'أصل', verified: true, scan: 'صحية.pdf' },
+          sh1:    { st: 'ok', copy: 'أصل', verified: true, scan: 'ش1.pdf' },
+          sh2:    { st: 'ok', copy: 'أصل', verified: true, scan: 'ش2.pdf' },
+          sh3:    { st: 'ok', copy: 'أصل', verified: true, scan: 'ش3.pdf' },
+          sh4:    { st: 'ok', copy: 'أصل', verified: true, scan: 'ش4.pdf' }
+        }
+      }
+    ];
+
+    let activeEdit = { studentId: null, docKey: null };
+
+    // ================== DYNAMIC ELIGIBILITY ENGINE ==================
+    function isDocRequired(student, key) {
+      if (['folder', 'birth', 'health'].includes(key)) return true;
+      if (key === 'transfer') return student.status === 'وافد';
+      if (key.startsWith('sh')) {
+        const shNum = parseInt(key.replace('sh', ''));
+        return shNum < student.gradeNum; // الصف 1 => لا شيء، الصف 5 => ش1..ش4 فقط
+      }
+      return false;
+    }
+
+    function calcStudentStats(student) {
+      let required = 0, complete = 0, missingList = [];
+      docKeys.forEach(d => {
+        if (!isDocRequired(student, d.key)) return;
+        required++;
+        const rec = student.docs[d.key];
+        if (rec && rec.st === 'ok') complete++;
+        else {
+          const reason = rec?.st === 'partial' ? '(صورة فقط - مطلوب الأصل)' : (rec?.st === 'borrowed' ? '(مُعار - بانتظار الإرجاع)' : '(غير موجود)');
+          missingList.push(`${d.label} ${reason}`);
+        }
+      });
+      const pct = required ? Math.round((complete / required) * 100) : 100;
+      return { required, complete, pct, missingList };
+    }
+
+    function statusIcon(st) {
+      if (st === 'ok') return '🟢';
+      if (st === 'partial') return '🟡';
+      if (st === 'borrowed') return '📤';
+      return '🔴';
+    }
+
+    // ================== RENDER MATRIX ==================
+    function renderMatrix() {
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      const gFilter = document.getElementById('gradeFilter').value;
+      const onlyMissing = document.getElementById('onlyMissingCheck').checked;
+
+      let totalPct = 0, overdueCount = 0, borrowedCount = 0;
+
+      const filtered = archiveStudents.filter(s => {
+        const stats = calcStudentStats(s);
+        if (gFilter !== 'all' && String(s.gradeNum) !== gFilter) return false;
+        if (onlyMissing && stats.pct === 100) return false;
+        if (q && !(s.name + s.id + s.location).toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      archiveStudents.forEach(s => {
+        totalPct += calcStudentStats(s).pct;
+        if (s.overdue) overdueCount++;
+        Object.values(s.docs).forEach(d => { if (d.st === 'borrowed') borrowedCount++; });
+      });
+
+      const avg = Math.round(totalPct / archiveStudents.length);
+      document.getElementById('kpiAvgVal').textContent = `${avg}%`;
+      document.getElementById('kpiAvgBadge').textContent = `${avg}%`;
+      document.getElementById('kpiAvgBar').style.width = `${avg}%`;
+      document.getElementById('kpiOverdueVal').textContent = `${overdueCount} طالب`;
+      document.getElementById('kpiBorrowedVal').textContent = `${borrowedCount} وثيقة`;
+
+      const tbody = document.getElementById('matrixTableBody');
+      tbody.innerHTML = filtered.map(s => {
+        const stats = calcStudentStats(s);
+        const statusTag = s.status === 'وافد' ? 'tag-warning' : (s.status === 'معيد' ? 'tag-purple' : (s.status === 'منقول' ? 'tag-danger' : 'tag-primary'));
+
+        const cellsHtml = docKeys.map(d => {
+          if (!isDocRequired(s, d.key)) {
+            return `<td><button class="matrix-cell na" title="غير مطلوب للصف ${s.gradeLabel}" onclick="showToast('⚪ (${d.label}) غير مطلوب تلقائياً لطلاب ${s.gradeLabel}')">⚪</button></td>`;
+          }
+          const rec = s.docs[d.key] || { st: 'missing', copy: 'صورة عادية', verified: false };
+          const title = `${d.label}: ${rec.copy}${rec.verified ? ' • مُطابق للأصل ✓' : ''}${rec.st === 'borrowed' ? ' • مُعار: ' + rec.borrowNote : ''}`;
+          return `<td><button class="matrix-cell ${rec.verified ? 'verified' : ''}" title="${title}" onclick="openDocModal('${s.id}', '${d.key}')">${statusIcon(rec.st)}</button></td>`;
+        }).join('');
+
+        return `
+          <tr>
+            <td>
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <strong>${s.name}</strong>
+                <span class="tag ${statusTag}">${s.status}</span>
+              </div>
+              <div style="font-size:11px; color:var(--text-muted);">${s.gradeLabel} • 📍 ${s.location}</div>
+            </td>
+            ${cellsHtml}
+            <td style="min-width:120px;">
+              <div style="font-weight:800; font-size:12px; color:${stats.pct === 100 ? 'var(--success)' : (s.overdue ? 'var(--danger)' : 'var(--warning)')};">${stats.pct}% (${stats.complete}/${stats.required})</div>
+              <div class="progress-bar" style="margin:4px 0;"><div class="progress-fill" style="width:${stats.pct}%; background:${stats.pct === 100 ? 'var(--success)' : (s.overdue ? 'var(--danger)' : 'var(--warning)')};"></div></div>
+              ${s.overdue ? `<span class="tag tag-danger">⛔ انتهت المهلة (مُقيّد)</span>` : (s.deadline ? `<span style="font-size:10.5px; color:var(--text-muted);">المهلة: ${s.deadline}</span>` : '')}
+            </td>
+            <td>
+              <div style="display:flex; gap:4px; justify-content:center; flex-wrap:wrap;">
+                ${stats.missingList.length ? `<button class="btn btn-warning" onclick="openNotifyModal('${s.id}')">💬 إشعار نواقص</button>` : ''}
+                <button class="btn" onclick="showToast('📄 تم دمج كافة وثائق (${s.name}) الممسوحة في ملف Dossier PDF واحد')">📄 Dossier</button>
+                ${s.status === 'منقول' ? `<button class="btn btn-primary" onclick="openHandoverModal('${s.id}')">📜 سند تسليم</button>` : ''}
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // ================== DOC INSPECTOR MODAL ==================
+    function openDocModal(studentId, docKey) {
+      activeEdit = { studentId, docKey };
+      const s = archiveStudents.find(x => x.id === studentId);
+      const dLabel = docKeys.find(d => d.key === docKey).label;
+      const rec = s.docs[docKey] || { st: 'missing', copy: 'أصل', verified: false, scan: null };
+
+      document.getElementById('docModalTitle').textContent = `📄 ${dLabel}`;
+      document.getElementById('docModalStudentInfo').textContent = `الطالب: ${s.name} (${s.gradeLabel}) • 📍 ${s.location}`;
+      document.getElementById('dmStatus').value = rec.st;
+      document.getElementById('dmCopyType').value = rec.copy || 'أصل';
+      document.getElementById('dmVerified').checked = !!rec.verified;
+      document.getElementById('dmBorrowNote').value = rec.borrowNote || '';
+      document.getElementById('dmReturnDate').value = rec.returnDate || '2026-12-23';
+      document.getElementById('scanPreviewStatus').textContent = rec.scan ? `✅ نسخة رقمية مرفقة: ${rec.scan} (جاهزة للمعاينة)` : '📄 لم يتم إرفاق نسخة رقمية بعد';
+      toggleCheckoutUI();
+      document.getElementById('docModal').classList.add('open');
+    }
+
+    function toggleCheckoutUI() {
+      const st = document.getElementById('dmStatus').value;
+      document.getElementById('checkoutFields').style.display = st === 'borrowed' ? 'block' : 'none';
+    }
+    document.getElementById('dmStatus').addEventListener('change', toggleCheckoutUI);
+
+    function simulateScan(source) {
+      const s = archiveStudents.find(x => x.id === activeEdit.studentId);
+      if (!s.docs[activeEdit.docKey]) s.docs[activeEdit.docKey] = { st: 'ok', copy: 'أصل', verified: false };
+      s.docs[activeEdit.docKey].scan = `${activeEdit.docKey}_${s.id}.pdf`;
+      document.getElementById('scanPreviewStatus').textContent = `✅ تم المسح والرفع عبر ${source}: ${s.docs[activeEdit.docKey].scan}`;
+      showToast(`📷 تم حفظ النسخة الرقمية بنجاح عبر ${source}`);
+    }
+
+    function saveDocChanges() {
+      const s = archiveStudents.find(x => x.id === activeEdit.studentId);
+      const prev = s.docs[activeEdit.docKey] || {};
+      s.docs[activeEdit.docKey] = {
+        ...prev,
+        st: document.getElementById('dmStatus').value,
+        copy: document.getElementById('dmCopyType').value,
+        verified: document.getElementById('dmVerified').checked,
+        borrowNote: document.getElementById('dmBorrowNote').value,
+        returnDate: document.getElementById('dmReturnDate').value
+      };
+      if (calcStudentStats(s).pct === 100) s.overdue = false;
+      closeModal('docModal');
+      showToast('✅ تم تحديث حالة الوثيقة وإعادة احتساب نسبة اكتمال الأرشيف');
+      renderMatrix();
+    }
+
+    // ================== PARENT NOTIFICATION & HANDOVER RECEIPT ==================
+    function openNotifyModal(studentId) {
+      const s = archiveStudents.find(x => x.id === studentId);
+      const stats = calcStudentStats(s);
+      const msg = `السلام عليكم ولي أمر الطالب/ة: ${s.name} (${s.gradeLabel})\nنحيطكم علماً بوجود نواقص في ملف الطالب بأرشيف المدرسة وهي:\n- ${stats.missingList.join('\n- ')}\nنأمل التكرم باستكمالها قبل تاريخ (${s.deadline || 'نهاية الأسبوع'}) لتجنب تعليق إصدار الشهادة.\nمع تحيات إدارة شؤون الطلاب.`;
+      document.getElementById('notifyMessageText').value = msg;
+      document.getElementById('notifyModal').classList.add('open');
+    }
+
+    function openHandoverModal(studentId) {
+      const s = archiveStudents.find(x => x.id === studentId);
+      document.getElementById('handoverReceiptBody').innerHTML = `
+        <div style="text-align:center; font-weight:800; margin-bottom:8px;">إقرار استلام أصول ملف طالب وإخلاء طرف</div>
+        <p>أقر أنا ولي أمر الطالب <strong>${s.name}</strong> (الرقم الأكاديمي: ${s.id} - حالة القيد: ${s.status}) بأنني استلمت كامل أصول الوثائق المحفوظة في أرشيف المدرسة (${s.location}) وتشمل: أصل شهادة الميلاد، البطاقة الصحية، والشهادات الدراسية السابقة (ش1 - ش4).</p>
+        <div style="display:flex; justify-content:space-between; margin-top:14px; font-weight:700;">
+          <span>توقيع ولي الأمر: _______________</span>
+          <span>أمين السر / المدير: _______________</span>
+        </div>
+      `;
+      document.getElementById('handoverModal').classList.add('open');
+    }
+
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+    function showToast(msg) {
+      const el = document.createElement('div');
+      el.className = 'toast';
+      el.textContent = msg;
+      document.getElementById('toastContainer').appendChild(el);
+      setTimeout(() => el.remove(), 3500);
+    }
+
+    document.getElementById('searchInput').addEventListener('input', renderMatrix);
+    document.getElementById('themeToggle').addEventListener('click', () => {
+      document.body.classList.toggle('dark');
+      document.getElementById('themeToggle').textContent = document.body.classList.contains('dark') ? '☀️' : '🌙';
+    });
+
+    renderMatrix();
+  </script>
+</body>
+</html>

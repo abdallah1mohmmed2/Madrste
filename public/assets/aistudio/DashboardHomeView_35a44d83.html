@@ -1,0 +1,1225 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مركز القيادة المدرسي | DashboardHomeView</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --primary: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --warning: #d97706;
+      --warning-soft: #fffbeb;
+      --success: #059669;
+      --success-soft: #ecfdf5;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.07);
+      --radius: 14px;
+    }
+
+    body.dark {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-alt: #1e293b;
+      --border: #1f2937;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-soft: rgba(59, 130, 246, 0.14);
+      --danger: #f87171;
+      --danger-soft: rgba(239, 68, 68, 0.14);
+      --warning: #fbbf24;
+      --warning-soft: rgba(245, 158, 11, 0.14);
+      --success: #34d399;
+      --success-soft: rgba(16, 185, 129, 0.14);
+      --purple: #a78bfa;
+      --purple-soft: rgba(139, 92, 246, 0.14);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      transition: background 0.2s, color 0.2s;
+    }
+
+    /* ================= TOP COMMAND BAR ================= */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .brand-user {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo-badge {
+      width: 40px;
+      height: 40px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, #1d4ed8, #4f46e5);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+
+    .user-meta h1 { font-size: 15px; font-weight: 800; line-height: 1.2; }
+    .user-meta span { font-size: 12px; color: var(--text-muted); }
+
+    .omnibox-trigger {
+      flex: 1;
+      min-width: 240px;
+      max-width: 440px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      color: var(--text-muted);
+      font-size: 13px;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .omnibox-trigger:hover {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px var(--primary-soft);
+    }
+    .kbd {
+      font-size: 11px;
+      font-family: monospace;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 2px 6px;
+      border-radius: 6px;
+      color: var(--text-muted);
+    }
+
+    .topbar-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    select.ctrl-select {
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      background: var(--surface-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 6px 10px;
+      cursor: pointer;
+      outline: none;
+    }
+    select.ctrl-select:focus { border-color: var(--primary); }
+
+    .sync-badge {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 11px;
+      border-radius: 9px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: transform 0.15s;
+    }
+    .sync-badge:active { transform: scale(0.97); }
+    .sync-online {
+      background: var(--success-soft);
+      color: var(--success);
+      border-color: rgba(5, 150, 105, 0.25);
+    }
+    .sync-offline {
+      background: var(--warning-soft);
+      color: var(--warning);
+      border-color: rgba(217, 119, 6, 0.35);
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+      animation: pulse 1.8s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.8); }
+    }
+
+    .icon-btn {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      color: var(--text);
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      font-size: 15px;
+    }
+    .icon-btn:hover { border-color: var(--primary); }
+
+    /* ================= LAYOUT ================= */
+    .container {
+      max-width: 1420px;
+      margin: 0 auto;
+      padding: 18px 20px 40px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      gap: 10px;
+    }
+    .section-title {
+      font-size: 15px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .badge-count {
+      font-size: 11.5px;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
+    .badge-info {
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* ================= 1. ACTIONABLE ALERTS (DANGER / ACTION ZONE) ================= */
+    .alerts-zone {
+      border-right: 4px solid var(--danger);
+    }
+    .alerts-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+    @media (max-width: 1024px) { .alerts-grid { grid-template-columns: 1fr; } }
+
+    .alert-col {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .alert-col-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 800;
+    }
+    .alert-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      transition: border-color 0.2s;
+    }
+    .alert-item:hover { border-color: var(--primary); }
+    .alert-item-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .alert-sub { font-size: 12px; color: var(--text-muted); }
+    .tag {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+    .tag-danger { background: var(--danger-soft); color: var(--danger); }
+    .tag-warning { background: var(--warning-soft); color: var(--warning); }
+    .tag-success { background: var(--success-soft); color: var(--success); }
+    .tag-primary { background: var(--primary-soft); color: var(--primary); }
+
+    .btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .btn {
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .btn:hover { background: var(--surface-alt); }
+    .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-success { background: var(--success); color: #fff; border-color: var(--success); }
+    .btn-success:hover { filter: brightness(1.08); }
+    .btn-danger-outline { color: var(--danger); border-color: rgba(220,38,38,0.35); background: var(--danger-soft); }
+    .btn-danger-outline:hover { background: var(--danger); color: #fff; }
+
+    .progress-bar {
+      width: 100%;
+      height: 7px;
+      background: var(--border);
+      border-radius: 99px;
+      overflow: hidden;
+      margin-top: 4px;
+    }
+    .progress-fill {
+      height: 100%;
+      border-radius: 99px;
+      background: var(--warning);
+      transition: width 0.4s;
+    }
+
+    /* ================= 2. KPI SNAPSHOTS ================= */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+    }
+    @media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 600px) { .kpi-grid { grid-template-columns: 1fr; } }
+
+    .kpi-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .kpi-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+    .kpi-value {
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+    }
+    .kpi-split {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px dashed var(--border);
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .lahu { color: var(--success); }
+    .alayh { color: var(--danger); }
+
+    /* ================= 3. LIVE CONTEXT + AUDIT GRID ================= */
+    .main-split {
+      display: grid;
+      grid-template-columns: 1.65fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 1024px) { .main-split { grid-template-columns: 1fr; } }
+
+    .live-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--primary-soft);
+      border: 1px solid rgba(29, 78, 216, 0.2);
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+    }
+    .live-period { font-weight: 800; font-size: 14px; color: var(--primary); }
+    .live-timer { font-size: 12.5px; font-weight: 700; color: var(--text); }
+
+    .rooms-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .room-card {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .room-card.vacant {
+      border-color: var(--danger);
+      background: var(--danger-soft);
+    }
+    .room-name { font-size: 13px; font-weight: 800; display: flex; justify-content: space-between; }
+    .room-sub { font-size: 12px; color: var(--text-muted); }
+
+    .events-strip {
+      display: flex;
+      gap: 10px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+    .event-pill {
+      flex: 0 0 auto;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* ================= 4. QUICK ACTIONS + MINI AUDIT TRAIL ================= */
+    .quick-actions-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .qa-btn {
+      font-family: inherit;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 12px;
+      text-align: right;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 700;
+      transition: all 0.15s;
+    }
+    .qa-btn:hover {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    .audit-list {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .audit-item {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      padding-bottom: 9px;
+      border-bottom: 1px solid var(--border);
+      font-size: 12.5px;
+    }
+    .audit-item:last-child { border-bottom: none; padding-bottom: 0; }
+    .audit-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      margin-top: 6px;
+      flex-shrink: 0;
+    }
+    .audit-time { font-size: 11px; color: var(--text-muted); }
+
+    /* ================= OMNIBOX MODAL ================= */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(3px);
+      display: none;
+      align-items: flex-start;
+      justify-content: center;
+      padding-top: 8vh;
+      z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: 92%;
+      max-width: 620px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+      overflow: hidden;
+    }
+    .omnibox-input-wrap {
+      display: flex;
+      align-items: center;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      gap: 10px;
+    }
+    .omnibox-input {
+      flex: 1;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 600;
+    }
+    .search-results {
+      max-height: 360px;
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .search-item {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+    }
+    .search-item-info strong { font-size: 13.5px; display: block; }
+    .search-item-info span { font-size: 12px; color: var(--text-muted); }
+
+    /* ================= TOAST ================= */
+    .toast-container {
+      position: fixed;
+      bottom: 20px;
+      left: 20px;
+      z-index: 120;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .toast {
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: var(--shadow-md);
+      animation: slideIn 0.2s ease-out;
+    }
+    @keyframes slideIn {
+      from { transform: translateY(12px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .hidden { display: none !important; }
+    .empty-state {
+      text-align: center;
+      padding: 16px;
+      font-size: 12.5px;
+      color: var(--success);
+      font-weight: 700;
+      background: var(--success-soft);
+      border-radius: 8px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ================= 1. TOP COMMAND BAR ================= -->
+  <header class="topbar">
+    <div class="brand-user">
+      <div class="logo-badge">م</div>
+      <div class="user-meta">
+        <h1 id="userNameDisplay">أ. عبدالله المنصور</h1>
+        <span id="userRoleSubtitle">المدير العام • مركز القيادة التشغيلي</span>
+      </div>
+    </div>
+
+    <div class="omnibox-trigger" id="openOmnibox" title="اضغط للبحث السريع (Ctrl+K)">
+      <span>🔍 بحث سريع: اسم طالب، رقم ولي أمر، كود موظف...</span>
+      <span class="kbd">Ctrl + K</span>
+    </div>
+
+    <div class="topbar-controls">
+      <!-- مبدل الدور لتجربة صلاحيات الواجهة -->
+      <select id="roleSwitcher" class="ctrl-select" title="معاينة الواجهة حسب الدور">
+        <option value="principal">الدور: المدير العام</option>
+        <option value="supervisor">الدور: المشرف الأكاديمي</option>
+        <option value="accountant">الدور: المحاسب المالي</option>
+        <option value="teacher">الدور: المعلم</option>
+      </select>
+
+      <!-- محدد العام الدراسي والفصل -->
+      <select id="termSwitcher" class="ctrl-select" title="العام الدراسي والفصل">
+        <option value="2026-2">📅 2026-2027 | الفصل الثاني (الحالي)</option>
+        <option value="2026-1">📅 2026-2027 | الفصل الأول</option>
+        <option value="2025-2">🗄️ أرشيف 2025-2026</option>
+      </select>
+
+      <!-- محدد نطاق البيانات -->
+      <select id="scopeSelector" class="ctrl-select" title="تحديد نطاق البيانات">
+        <option value="all">🏫 النطاق: كل الفروع والمراحل</option>
+        <option value="boys">🏫 فرع البنين</option>
+        <option value="girls">🏫 فرع البنات</option>
+        <option value="high">🎓 المرحلة الثانوية</option>
+      </select>
+
+      <!-- مؤشر المزامنة وحالة الاتصال -->
+      <button id="syncBadge" class="sync-badge sync-online" title="انقر لمحاكاة انقطاع الاتصال أو المزامنة">
+        <span class="dot"></span>
+        <span id="syncText">متصل • آخر تحديث منذ دقيقتين</span>
+      </button>
+
+      <!-- زر الوضع الداكن -->
+      <button id="themeToggle" class="icon-btn" title="تبديل الوضع الليلي">🌙</button>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- ================= 2. ACTIONABLE ALERTS & EXCEPTIONS (الأهم) ================= -->
+    <section class="card alerts-zone">
+      <div class="section-header">
+        <div class="section-title">
+          🚨 مركز التنبيهات والإجراءات العاجلة (استثناءات تتطلب قراراً الآن)
+          <span class="badge-count" id="totalAlertsBadge">6 استثناءات</span>
+        </div>
+        <span style="font-size:12px; color:var(--text-muted);" id="scopeLabelHint">النطاق الحالي: كل الفروع والمراحل</span>
+      </div>
+
+      <div class="alerts-grid">
+        <!-- عمود 1: تنبيهات الغياب الحرجة -->
+        <div class="alert-col" data-roles="principal,supervisor,teacher">
+          <div class="alert-col-head">
+            <span>⚠️ تنبيهات الغياب الحرجة</span>
+            <span class="tag tag-danger" id="absenceCountTag">2 حرجة</span>
+          </div>
+          <div id="absenceAlertsList" style="display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
+
+        <!-- عمود 2: المعاملات المعلقة (Pending Approvals) -->
+        <div class="alert-col" data-roles="principal,supervisor,accountant">
+          <div class="alert-col-head">
+            <span>⏳ معاملات تنتظر الاعتماد</span>
+            <span class="tag tag-warning" id="approvalsCountTag">3 معلقة</span>
+          </div>
+          <div id="approvalsList" style="display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
+
+        <!-- عمود 3: المواعيد النهائية وإغلاق الدرجات -->
+        <div class="alert-col" data-roles="principal,supervisor,teacher">
+          <div class="alert-col-head">
+            <span>⏰ مواعيد إغلاق رصد الدرجات</span>
+            <span class="tag tag-primary">متبقي 18 ساعة</span>
+          </div>
+          <div class="alert-item">
+            <div class="alert-item-top">
+              <span>إغلاق رصد درجات اختبار الشهر الثاني</span>
+              <span class="tag tag-warning">78% مكتمل</span>
+            </div>
+            <div class="alert-sub">مواد غير مكتملة: الفيزياء (3/ث)، الإنجليزي (2/م)، الرياضيات (5/ب)</div>
+            <div class="progress-bar"><div class="progress-fill" style="width:78%;"></div></div>
+            <div class="btn-row" style="margin-top:4px;">
+              <button class="btn btn-primary" onclick="remindIncompleteGrades()">إرسال تذكير جماعي للمعلمين</button>
+            </div>
+          </div>
+          <div class="alert-item">
+            <div class="alert-item-top">
+              <span>تقرير الغياب الأسبوعي للوزارة</span>
+              <span class="tag tag-success">جاهز للرفع</span>
+            </div>
+            <div class="alert-sub">تمت مطابقة 100% من سجلات الحضور حتى اليوم.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 3. KPI SNAPSHOTS & FINANCIAL / OPS ================= -->
+    <section>
+      <div class="section-header">
+        <div class="section-title">📊 المؤشرات التشغيلية والمالية اللحظية (Snapshots)</div>
+      </div>
+
+      <div class="kpi-grid">
+        <!-- الحضور -->
+        <div class="card kpi-card" data-roles="principal,supervisor,teacher">
+          <div class="kpi-top">
+            <span>نسبة الحضور اليوم</span>
+            <span class="tag tag-success" id="kpiAttTrend">+1.4% عن أمس</span>
+          </div>
+          <div class="kpi-value" id="kpiAttendance">94.2%</div>
+          <div class="kpi-split">
+            <span class="lahu" id="kpiPresentCount">حاضر: 1,182</span>
+            <span class="alayh" id="kpiAbsentCount">غائب: 73 (14 بعذر)</span>
+          </div>
+        </div>
+
+        <!-- المالية: التحصيل والمديونيات (له / عليه) -->
+        <div class="card kpi-card" data-roles="principal,accountant">
+          <div class="kpi-top">
+            <span>التحصيل والمديونيات (الرسوم)</span>
+            <span class="tag tag-primary">ملخص مالي</span>
+          </div>
+          <div class="kpi-value" id="kpiCollection">48,500 ر.س</div>
+          <div class="kpi-split">
+            <span class="lahu" id="kpiLahu">له (محصّل الشهر): 312,000</span>
+            <span class="alayh" id="kpiAlayh">عليه (متأخرات): 84,200</span>
+          </div>
+        </div>
+
+        <!-- النقل المدرسي / الباصات -->
+        <div class="card kpi-card" data-roles="principal,supervisor">
+          <div class="kpi-top">
+            <span>حالة النقل المدرسي (الباصات)</span>
+            <span class="tag tag-success" id="kpiBusBadge">آمن ومستقر</span>
+          </div>
+          <div class="kpi-value" id="kpiBuses">14 / 15 حافلة</div>
+          <div class="kpi-split">
+            <span class="lahu" id="kpiBusArrived">وصلت بسلام: 14</span>
+            <span class="alayh" id="kpiBusDelayed">متأخرة (ازدحام): 1</span>
+          </div>
+        </div>
+
+        <!-- سير الحصص / الانتظار -->
+        <div class="card kpi-card" data-roles="principal,supervisor,teacher">
+          <div class="kpi-top">
+            <span>سير الحصص الآن (الحصة 3)</span>
+            <span class="tag tag-warning" id="kpiVacantBadge">فصلان انتظار</span>
+          </div>
+          <div class="kpi-value" id="kpiClasses">42 / 44 فصل</div>
+          <div class="kpi-split">
+            <span class="lahu">حصص منتظمة: 42</span>
+            <span class="alayh" id="kpiVacantCount">فراغ/انتظار: 2</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 4. LIVE CONTEXT + QUICK ACTIONS & AUDIT ================= -->
+    <section class="main-split">
+      <!-- اليمين: السياق الزمني والمكاني لليوم -->
+      <div class="card">
+        <div class="section-header">
+          <div class="section-title">⏱️ السياق الزمني المباشر (Now & Next)</div>
+          <span class="tag tag-primary" id="liveClock">--:--</span>
+        </div>
+
+        <div class="live-banner">
+          <div>
+            <div class="live-period" id="currentPeriodTitle">الحصة الثالثة جارية الآن (09:30 - 10:15 ص)</div>
+            <div style="font-size:12px; color:var(--text-muted);" id="nextPeriodSubtitle">القادم: الفسحة الأولى (10:15 ص) ثم الحصة الرابعة</div>
+          </div>
+          <div class="live-timer">⏳ متبقي 17 دقيقة</div>
+        </div>
+
+        <!-- عرض خريطة الحصص للمدير/المشرف أو حصة المعلم -->
+        <div id="liveContextBody"></div>
+
+        <!-- شريط المناسبات والفعاليات اليومية -->
+        <div style="margin-top:12px;">
+          <div style="font-size:13px; font-weight:800; margin-bottom:8px;">📌 فعاليات ومناسبات اليوم</div>
+          <div class="events-strip">
+            <div class="event-pill">📝 <strong>اختبار كيمياء</strong> • الصف الثالث الثانوي (الحصة 4)</div>
+            <div class="event-pill">🤝 <strong>اجتماع لجنة التحصيل</strong> • غرفة الاجتماعات (11:30 ص)</div>
+            <div class="event-pill">⚽ <strong>نهائي دوري المدرسة</strong> • الملعب الرئيسي (الحصة 6)</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- اليسار: الوصول السريع + السجل الرقابي المختصر -->
+      <div class="card">
+        <div class="section-header">
+          <div class="section-title">⚡ وصول سريع للمهام اليومية</div>
+        </div>
+        <div class="quick-actions-grid" id="quickActionsGrid"></div>
+
+        <hr style="border:none; border-top:1px solid var(--border); margin: 14px 0;">
+
+        <div class="section-header">
+          <div class="section-title">🛡️ السجل الرقابي المختصر (Mini Audit Trail)</div>
+          <span class="tag tag-primary">مباشر</span>
+        </div>
+        <div class="audit-list" id="auditTrailList"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ================= GLOBAL QUICK SEARCH (OMNIBOX MODAL) ================= -->
+  <div class="modal-backdrop" id="omniboxModal">
+    <div class="modal-box">
+      <div class="omnibox-input-wrap">
+        <span>🔍</span>
+        <input type="text" id="omniboxInput" class="omnibox-input" placeholder="ابحث باسم الطالب، رقم الهاتف، كود الموظف (مثال: خالد، 055، EMP)..." />
+        <button class="btn" id="closeOmnibox">إغلاق (Esc)</button>
+      </div>
+      <div class="search-results" id="searchResults"></div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script>
+    // ================== MOCK DATA ==================
+    const scopeData = {
+      all:   { label: 'كل الفروع والمراحل', att: '94.2%', present: '1,182', absent: '73 (14 بعذر)', coll: '48,500 ر.س', lahu: '312,000', alayh: '84,200', buses: '14 / 15 حافلة', busArr: '14', busDel: '1', classes: '42 / 44 فصل' },
+      boys:  { label: 'فرع البنين',         att: '92.8%', present: '610',   absent: '47 (9 بعذر)',  coll: '29,200 ر.س', lahu: '178,500', alayh: '52,100', buses: '8 / 9 حافلة',   busArr: '8',  busDel: '1', classes: '22 / 24 فصل' },
+      girls: { label: 'فرع البنات',         att: '95.9%', present: '572',   absent: '26 (5 بعذر)',  coll: '19,300 ر.س', lahu: '133,500', alayh: '32,100', buses: '6 / 6 حافلة',   busArr: '6',  busDel: '0', classes: '20 / 20 فصل' },
+      high:  { label: 'المرحلة الثانوية',   att: '91.5%', present: '320',   absent: '30 (6 بعذر)',  coll: '16,400 ر.س', lahu: '98,000',  alayh: '28,900', buses: '5 / 5 حافلة',   busArr: '5',  busDel: '0', classes: '12 / 13 فصل' }
+    };
+
+    const rolesMeta = {
+      principal:  { name: 'أ. عبدالله المنصور', subtitle: 'المدير العام • صلاحية شاملة' },
+      supervisor: { name: 'أ. خالد العتيبي',    subtitle: 'المشرف الأكاديمي • متابعة الحضور والحصص' },
+      accountant: { name: 'أ. أحمد السالم',     subtitle: 'المحاسب المالي • التحصيل والسندات' },
+      teacher:    { name: 'أ. فهد الدوسري',     subtitle: 'معلم رياضيات • المرحلة الثانوية' }
+    };
+
+    let absenceAlerts = [
+      { id: 1, title: 'الطالب: عمر طارق الحربي (2/ث - أ)', sub: 'غياب 3 أيام متتالية دون عذر • ولي الأمر: 0551234987', type: 'student' },
+      { id: 2, title: 'فصل (1/م - ب) لم يُرصد غيابه حتى 8:00 ص', sub: 'معلم الحصة الأولى: أ. سامي القحطاني', type: 'class' }
+    ];
+
+    let pendingApprovals = [
+      { id: 101, title: 'إذن خروج مبكر - الطالب ياسر علي', sub: 'موعد طبي • موافقة ولي الأمر مرفقة', role: 'principal,supervisor', tag: 'شؤون طلاب' },
+      { id: 102, title: 'سند صرف رقم #4412 (2,400 ر.س)', sub: 'صيانة أجهزة المعمل • أعده المحاسب أحمد', role: 'principal,accountant', tag: 'مالي' },
+      { id: 103, title: 'طلب إجازة اضطرارية (يوم واحد)', sub: 'المعلم: أ. ناصر الزهراني • غداً الخميس', role: 'principal,supervisor', tag: 'موارد بشرية' }
+    ];
+
+    let liveRooms = [
+      { name: '3/ث - أ', subject: 'فيزياء', teacher: 'أ. ماجد الحربي', vacant: false },
+      { name: '2/ث - ب', subject: 'حصة فراغ / انتظار', teacher: 'المعلم غائب (أ. ناصر)', vacant: true },
+      { name: '1/ث - أ', subject: 'رياضيات', teacher: 'أ. فهد الدوسري', vacant: false },
+      { name: '3/م - ج', subject: 'حصة فراغ / انتظار', teacher: 'لم يحضر المعلم بعد', vacant: true },
+      { name: '2/م - أ', subject: 'لغة عربية', teacher: 'أ. عادل الشهري', vacant: false },
+      { name: '6/ب - أ', subject: 'علوم', teacher: 'أ. راشد العنزي', vacant: false }
+    ];
+
+    let auditLogs = [
+      { color: '#059669', text: 'قام المحاسب <strong>أحمد السالم</strong> بإصدار سند قبض #8841 (3,500 ر.س)', time: 'منذ 4 دقائق' },
+      { color: '#d97706', text: 'قام المشرف <strong>خالد العتيبي</strong> بتعديل درجة طالب في مادة الكيمياء', time: 'منذ 11 دقيقة' },
+      { color: '#1d4ed8', text: 'تم اعتماد إذن خروج مبكر للطالبة <strong>سارة محمد</strong>', time: 'منذ 23 دقيقة' },
+      { color: '#dc2626', text: 'تسجيل تنبيه غياب متكرر (3 أيام) للطالب <strong>عمر الحربي</strong>', time: 'منذ 38 دقيقة' }
+    ];
+
+    const quickActionsByRole = {
+      principal:  [
+        { icon: '📋', label: 'تقرير الحضور الشامل' },
+        { icon: '💳', label: 'ملخص الخزينة والرسوم' },
+        { icon: '📢', label: 'تعميم فوري لأولياء الأمور' },
+        { icon: '📅', label: 'توزيع حصص الانتظار' }
+      ],
+      supervisor: [
+        { icon: '✅', label: 'متابعة رصد الغياب' },
+        { icon: '📅', label: 'تكليف معلم احتياط' },
+        { icon: '📊', label: 'تقدم رصد الدرجات' },
+        { icon: '🚌', label: 'متابعة حافلات اليوم' }
+      ],
+      accountant: [
+        { icon: '🧾', label: 'إصدار سند قبض جديد' },
+        { icon: '📄', label: 'كشف المتأخرات (عليه)' },
+        { icon: '💸', label: 'سند صرف / مصروفات' },
+        { icon: '📊', label: 'إغلاق الصندوق اليومي' }
+      ],
+      teacher: [
+        { icon: '✍️', label: 'تحضير الحصة الحالية' },
+        { icon: '📝', label: 'رصد درجات الشهر' },
+        { icon: '📩', label: 'مراسلة ولي أمر' },
+        { icon: '📅', label: 'جدولي الأسبوعي' }
+      ]
+    };
+
+    const directoryDB = [
+      { type: 'طالب', name: 'عمر طارق الحربي', code: 'ST-2041', meta: '2/ث - أ • هاتف ولي الأمر: 0551234987 • عليه: 1,500 ر.س' },
+      { type: 'طالب', name: 'سارة محمد العلي', code: 'ST-1984', meta: '3/ث - بنات • هاتف ولي الأمر: 0509876543 • الرصيد: مسدد' },
+      { type: 'طالب', name: 'ياسر علي القحطاني', code: 'ST-2110', meta: '1/م - ب • هاتف ولي الأمر: 0563344551 • عليه: 800 ر.س' },
+      { type: 'موظف', name: 'أ. خالد العتيبي', code: 'EMP-104', meta: 'مشرف أكاديمي • القسم الثانوي • 0541122334' },
+      { type: 'موظف', name: 'أ. أحمد السالم', code: 'EMP-112', meta: 'محاسب مالي • الإدارة المالية • 0539988776' },
+      { type: 'موظف', name: 'أ. فهد الدوسري', code: 'EMP-129', meta: 'معلم رياضيات • الحصة الحالية: 1/ث - أ' }
+    ];
+
+    let isOffline = false;
+    let offlineQueueCount = 12;
+    let currentRole = 'principal';
+
+    // ================== RENDER FUNCTIONS ==================
+    function renderAll() {
+      applyRoleVisibility();
+      renderAbsenceAlerts();
+      renderApprovals();
+      renderLiveContext();
+      renderQuickActions();
+      renderAuditTrail();
+      updateAlertCounter();
+    }
+
+    function applyRoleVisibility() {
+      const meta = rolesMeta[currentRole];
+      document.getElementById('userNameDisplay').textContent = meta.name;
+      document.getElementById('userRoleSubtitle').textContent = meta.subtitle;
+
+      document.querySelectorAll('[data-roles]').forEach(el => {
+        const allowed = el.getAttribute('data-roles').split(',');
+        el.classList.toggle('hidden', !allowed.includes(currentRole));
+      });
+    }
+
+    function renderAbsenceAlerts() {
+      const wrap = document.getElementById('absenceAlertsList');
+      document.getElementById('absenceCountTag').textContent = `${absenceAlerts.length} حرجة`;
+      if (!absenceAlerts.length) {
+        wrap.innerHTML = `<div class="empty-state">✓ تم التعامل مع جميع تنبيهات الغياب الحرجة</div>`;
+        return;
+      }
+      wrap.innerHTML = absenceAlerts.map(a => `
+        <div class="alert-item">
+          <div class="alert-item-top">
+            <span>${a.title}</span>
+          </div>
+          <div class="alert-sub">${a.sub}</div>
+          <div class="btn-row">
+            ${a.type === 'student'
+              ? `<button class="btn btn-primary" onclick="resolveAbsence(${a.id}, 'تم إرسال إشعار واتساب لولي الأمر')">💬 تواصل مع ولي الأمر</button>`
+              : `<button class="btn btn-primary" onclick="resolveAbsence(${a.id}, 'تم إرسال تنبيه عاجل للمعلم لرصد الغياب')">🔔 تذكير المعلم</button>`
+            }
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderApprovals() {
+      const wrap = document.getElementById('approvalsList');
+      const visible = pendingApprovals.filter(p => p.role.includes(currentRole));
+      document.getElementById('approvalsCountTag').textContent = `${visible.length} معلقة`;
+      if (!visible.length) {
+        wrap.innerHTML = `<div class="empty-state">✓ لا توجد معاملات معلقة بانتظار اعتمادك</div>`;
+        return;
+      }
+      wrap.innerHTML = visible.map(p => `
+        <div class="alert-item">
+          <div class="alert-item-top">
+            <span>${p.title}</span>
+            <span class="tag tag-warning">${p.tag}</span>
+          </div>
+          <div class="alert-sub">${p.sub}</div>
+          <div class="btn-row">
+            <button class="btn btn-success" onclick="handleApproval(${p.id}, true)">✓ اعتماد</button>
+            <button class="btn btn-danger-outline" onclick="handleApproval(${p.id}, false)">✕ رفض</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderLiveContext() {
+      const body = document.getElementById('liveContextBody');
+      if (currentRole === 'teacher') {
+        body.innerHTML = `
+          <div class="alert-item" style="border-color: var(--primary); background: var(--surface-alt);">
+            <div class="alert-item-top">
+              <span>📍 حصتك الآن: رياضيات • الصف الأول الثانوي (1/ث - أ)</span>
+              <span class="tag tag-success">جارية الآن</span>
+            </div>
+            <div class="alert-sub">الموضوع المجدول: الدوال والمتباينات الخطية • عدد الطلاب: 28</div>
+            <div class="btn-row" style="margin-top:6px;">
+              <button class="btn btn-primary" onclick="showToast('تم فتح شاشة التحضير ورصد الغياب لفصل 1/ث - أ')">✍️ دخول التحضير والرصد الآن</button>
+              <button class="btn" onclick="showToast('تم فتح خطة الدرس')">📘 عرض تحضير الدرس</button>
+            </div>
+          </div>
+          <div class="alert-item" style="margin-top:8px;">
+            <div class="alert-item-top">
+              <span>⏭️ حصتك القادمة (10:35 ص): رياضيات • الصف الثاني الثانوي (2/ث - أ)</span>
+              <span class="tag tag-primary">الحصة 4</span>
+            </div>
+            <div class="alert-sub">ملاحظة: يوجد اختبار قصير مجدول في آخر 10 دقائق.</div>
+          </div>
+        `;
+        return;
+      }
+
+      const vacantCount = liveRooms.filter(r => r.vacant).length;
+      document.getElementById('kpiVacantBadge').textContent = vacantCount ? `${vacantCount} انتظار` : 'مغطى بالكامل';
+      document.getElementById('kpiVacantCount').textContent = `فراغ/انتظار: ${vacantCount}`;
+
+      body.innerHTML = `
+        <div style="font-size:12.5px; color:var(--text-muted); margin-bottom:8px;">خريطة الحصص الجارية الآن (الفصول المظللة بالأحمر بحاجة لمعلم احتياط):</div>
+        <div class="rooms-grid">
+          ${liveRooms.map((r, idx) => `
+            <div class="room-card ${r.vacant ? 'vacant' : ''}">
+              <div class="room-name">
+                <span>فصل ${r.name}</span>
+                <span>${r.vacant ? '🔴' : '🟢'}</span>
+              </div>
+              <div class="room-sub"><strong>${r.subject}</strong></div>
+              <div class="room-sub">${r.teacher}</div>
+              ${r.vacant ? `<button class="btn btn-danger-outline" style="margin-top:6px;" onclick="assignSub(${idx})">تكليف احتياط</button>` : ''}
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function renderQuickActions() {
+      const list = quickActionsByRole[currentRole] || [];
+      document.getElementById('quickActionsGrid').innerHTML = list.map(q => `
+        <button class="qa-btn" onclick="showToast('تم فتح: ${q.label}')">
+          <span>${q.icon}</span>
+          <span>${q.label}</span>
+        </button>
+      `).join('');
+    }
+
+    function renderAuditTrail() {
+      document.getElementById('auditTrailList').innerHTML = auditLogs.slice(0, 5).map(log => `
+        <div class="audit-item">
+          <span class="audit-dot" style="background:${log.color};"></span>
+          <div>
+            <div>${log.text}</div>
+            <div class="audit-time">${log.time}</div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function updateAlertCounter() {
+      const visibleApprovals = pendingApprovals.filter(p => p.role.includes(currentRole)).length;
+      const total = absenceAlerts.length + visibleApprovals + 1; // +1 لموعد إغلاق الدرجات
+      document.getElementById('totalAlertsBadge').textContent = `${total} استثناءات`;
+    }
+
+    // ================== INTERACTIONS ==================
+    function resolveAbsence(id, msg) {
+      const item = absenceAlerts.find(a => a.id === id);
+      absenceAlerts = absenceAlerts.filter(a => a.id !== id);
+      addAudit('#1d4ed8', `قام <strong>${rolesMeta[currentRole].name}</strong> بمعالجة تنبيه: ${item.title}`);
+      if (isOffline) queueOfflineOp();
+      showToast(msg);
+      renderAll();
+    }
+
+    function handleApproval(id, approved) {
+      const item = pendingApprovals.find(p => p.id === id);
+      pendingApprovals = pendingApprovals.filter(p => p.id !== id);
+      const actionWord = approved ? 'اعتماد' : 'رفض';
+      const color = approved ? '#059669' : '#dc2626';
+      addAudit(color, `قام <strong>${rolesMeta[currentRole].name}</strong> بـ ${actionWord}: ${item.title}`);
+      if (isOffline) queueOfflineOp();
+      showToast(`تم ${actionWord} المعاملة بنجاح`);
+      renderAll();
+    }
+
+    function assignSub(idx) {
+      liveRooms[idx].vacant = false;
+      liveRooms[idx].subject = 'حصة انتظار (مغطاة)';
+      liveRooms[idx].teacher = 'الاحتياط: أ. طارق السبيعي';
+      addAudit('#059669', `تم تكليف <strong>أ. طارق السبيعي</strong> لتغطية حصة انتظار فصل ${liveRooms[idx].name}`);
+      showToast(`تم تكليف معلم احتياط لفصل ${liveRooms[idx].name}`);
+      renderLiveContext();
+      renderAuditTrail();
+    }
+
+    function remindIncompleteGrades() {
+      addAudit('#d97706', `إرسال تذكير جماعي لمعلمي المواد غير المكتملة قبل إغلاق الرصد`);
+      showToast('تم إرسال إشعارات التذكير لـ 3 معلمين بنجاح');
+      renderAuditTrail();
+    }
+
+    function addAudit(color, text) {
+      auditLogs.unshift({ color, text, time: 'الآن' });
+    }
+
+    function queueOfflineOp() {
+      offlineQueueCount++;
+      document.getElementById('syncText').textContent = `دون اتصال • ${offlineQueueCount} عملية بانتظار الرفع`;
+    }
+
+    function showToast(msg) {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      el.className = 'toast';
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 3200);
+    }
+
+    // ================== EVENT LISTENERS ==================
+    document.getElementById('roleSwitcher').addEventListener('change', e => {
+      currentRole = e.target.value;
+      showToast(`تم تبديل المعاينة إلى: ${rolesMeta[currentRole].subtitle}`);
+      renderAll();
+    });
+
+    document.getElementById('scopeSelector').addEventListener('change', e => {
+      const d = scopeData[e.target.value];
+      document.getElementById('scopeLabelHint').textContent = `النطاق الحالي: ${d.label}`;
+      document.getElementById('kpiAttendance').textContent = d.att;
+      document.getElementById('kpiPresentCount').textContent = `حاضر: ${d.present}`;
+      document.getElementById('kpiAbsentCount').textContent = `غائب: ${d.absent}`;
+      document.getElementById('kpiCollection').textContent = d.coll;
+      document.getElementById('kpiLahu').textContent = `له (محصّل الشهر): ${d.lahu}`;
+      document.getElementById('kpiAlayh').textContent = `عليه (متأخرات): ${d.alayh}`;
+      document.getElementById('kpiBuses').textContent = d.buses;
+      document.getElementById('kpiBusArrived').textContent = `وصلت بسلام: ${d.busArr}`;
+      document.getElementById('kpiBusDelayed').textContent = `متأخرة (ازدحام): ${d.busDel}`;
+      document.getElementById('kpiClasses').textContent = d.classes;
+      showToast(`تم تحديث كافة بطاقات اللوحة لنطاق: ${d.label}`);
+    });
+
+    document.getElementById('termSwitcher').addEventListener('change', e => {
+      const txt = e.target.options[e.target.selectedIndex].text;
+      showToast(`تم التبديل إلى: ${txt}`);
+    });
+
+    document.getElementById('syncBadge').addEventListener('click', () => {
+      isOffline = !isOffline;
+      const badge = document.getElementById('syncBadge');
+      const txt = document.getElementById('syncText');
+      if (isOffline) {
+        badge.className = 'sync-badge sync-offline';
+        txt.textContent = `دون اتصال • ${offlineQueueCount} عملية بانتظار الرفع`;
+        showToast('تم تفعيل وضع العمل دون اتصال (يتم حفظ الإجراءات محلياً)');
+      } else {
+        badge.className = 'sync-badge sync-online';
+        txt.textContent = 'متصل • تمت المزامنة الآن';
+        showToast(`تمت مزامنة ${offlineQueueCount} عملية معلقة مع الخادم بنجاح`);
+        offlineQueueCount = 0;
+      }
+    });
+
+    document.getElementById('themeToggle').addEventListener('click', () => {
+      document.body.classList.toggle('dark');
+      const isDark = document.body.classList.contains('dark');
+      document.getElementById('themeToggle').textContent = isDark ? '☀️' : '🌙';
+    });
+
+    // ================== OMNIBOX SEARCH ==================
+    const omniboxModal = document.getElementById('omniboxModal');
+    const omniboxInput = document.getElementById('omniboxInput');
+
+    function openOmnibox() {
+      omniboxModal.classList.add('open');
+      omniboxInput.value = '';
+      renderSearchResults('');
+      setTimeout(() => omniboxInput.focus(), 50);
+    }
+    function closeOmnibox() { omniboxModal.classList.remove('open'); }
+
+    function renderSearchResults(q) {
+      const term = q.trim().toLowerCase();
+      const filtered = directoryDB.filter(item =>
+        !term ||
+        item.name.toLowerCase().includes(term) ||
+        item.code.toLowerCase().includes(term) ||
+        item.meta.toLowerCase().includes(term)
+      );
+      const wrap = document.getElementById('searchResults');
+      if (!filtered.length) {
+        wrap.innerHTML = `<div style="text-align:center; padding:20px; color:var(--text-muted); font-size:13px;">لا توجد نتائج مطابقة لـ "${q}"</div>`;
+        return;
+      }
+      wrap.innerHTML = filtered.map(item => `
+        <div class="search-item">
+          <div class="search-item-info">
+            <strong><span class="tag ${item.type === 'طالب' ? 'tag-primary' : 'tag-success'}">${item.type}</span> ${item.name} (${item.code})</strong>
+            <span>${item.meta}</span>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-primary" onclick="closeOmnibox(); showToast('فتح ملف: ${item.name}')">الملف</button>
+            ${item.type === 'طالب'
+              ? `<button class="btn" onclick="closeOmnibox(); showToast('فتح كشف حساب: ${item.name}')">كشف الحساب</button>
+                 <button class="btn" onclick="closeOmnibox(); showToast('سجل حضور: ${item.name}')">الحضور</button>`
+              : `<button class="btn" onclick="closeOmnibox(); showToast('جدول الموظف: ${item.name}')">الجدول</button>`
+            }
+          </div>
+        </div>
+      `).join('');
+    }
+
+    document.getElementById('openOmnibox').addEventListener('click', openOmnibox);
+    document.getElementById('closeOmnibox').addEventListener('click', closeOmnibox);
+    omniboxModal.addEventListener('click', e => { if (e.target === omniboxModal) closeOmnibox(); });
+    omniboxInput.addEventListener('input', e => renderSearchResults(e.target.value));
+    document.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openOmnibox(); }
+      if (e.key === 'Escape') closeOmnibox();
+    });
+
+    // Live Clock
+    function updateClock() {
+      const now = new Date();
+      document.getElementById('liveClock').textContent = now.toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' });
+    }
+    updateClock();
+    setInterval(updateClock, 15000);
+
+    // Init
+    renderAll();
+  </script>
+</body>
+</html>

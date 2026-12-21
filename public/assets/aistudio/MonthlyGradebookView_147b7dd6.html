@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>دفتر الدرجات الشهري الذكي | MonthlyGradebookView</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --primary: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --warning: #d97706;
+      --warning-soft: #fffbeb;
+      --success: #059669;
+      --success-soft: #ecfdf5;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.08);
+      --radius: 14px;
+    }
+
+    body.dark {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-alt: #1e293b;
+      --border: #1f2937;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-soft: rgba(59, 130, 246, 0.14);
+      --danger: #f87171;
+      --danger-soft: rgba(239, 68, 68, 0.14);
+      --warning: #fbbf24;
+      --warning-soft: rgba(245, 158, 11, 0.14);
+      --success: #34d399;
+      --success-soft: rgba(16, 185, 129, 0.14);
+      --purple: #a78bfa;
+      --purple-soft: rgba(139, 92, 246, 0.14);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding-bottom: 50px;
+      transition: background 0.2s, color 0.2s;
+    }
+
+    /* ================= TOPBAR ================= */
+    .topbar {
+      position: sticky; top: 0; z-index: 50;
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 10px 20px; display: flex; flex-wrap: wrap;
+      align-items: center; justify-content: space-between; gap: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+    .brand-group { display: flex; align-items: center; gap: 12px; }
+    .logo-badge {
+      width: 40px; height: 40px; border-radius: 11px;
+      background: linear-gradient(135deg, #1d4ed8, #4f46e5);
+      color: #fff; display: grid; place-items: center;
+      font-weight: 800; font-size: 18px; flex-shrink: 0;
+    }
+    .brand-title h1 { font-size: 15px; font-weight: 800; line-height: 1.2; }
+    .brand-title span { font-size: 12px; color: var(--text-muted); }
+
+    .nav-links {
+      display: flex; flex-wrap: wrap; background: var(--surface-alt);
+      border: 1px solid var(--border); padding: 4px; border-radius: 11px; gap: 4px;
+    }
+    .nav-link {
+      font-family: inherit; font-size: 12px; font-weight: 700;
+      padding: 6px 10px; border-radius: 8px; border: none;
+      background: transparent; color: var(--text-muted); cursor: pointer;
+    }
+    .nav-link.active { background: var(--surface); color: var(--primary); box-shadow: var(--shadow-sm); }
+
+    .topbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .sync-pill {
+      font-size: 12px; font-weight: 700; padding: 5px 11px; border-radius: 9px;
+      background: var(--success-soft); color: var(--success); border: 1px solid rgba(5,150,105,0.25);
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .icon-btn {
+      background: var(--surface-alt); border: 1px solid var(--border);
+      color: var(--text); width: 34px; height: 34px; border-radius: 9px;
+      cursor: pointer; display: grid; place-items: center; font-size: 15px;
+    }
+
+    /* ================= LAYOUT ================= */
+    .container {
+      max-width: 1460px; margin: 0 auto; padding: 18px 20px;
+      display: flex; flex-direction: column; gap: 16px;
+    }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow-sm);
+    }
+
+    /* ================= LIVE CLASS STATS ================= */
+    .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    @media (max-width: 1024px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 600px) { .stats-grid { grid-template-columns: 1fr; } }
+
+    .stat-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px;
+    }
+    .stat-label { font-size: 12px; font-weight: 700; color: var(--text-muted); display: flex; justify-content: space-between; }
+    .stat-val { font-size: 22px; font-weight: 800; }
+    .progress-bar { width: 100%; height: 6px; background: var(--border); border-radius: 99px; overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--primary); transition: width 0.3s; }
+
+    /* ================= WORKFLOW STEPPER ================= */
+    .workflow-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 12px; background: var(--surface-alt); border: 1px solid var(--border);
+      padding: 10px 14px; border-radius: 12px; margin-bottom: 12px;
+    }
+    .steps { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .step-badge {
+      font-size: 12px; font-weight: 800; padding: 4px 10px; border-radius: 8px;
+      border: 1px solid var(--border); color: var(--text-muted); background: var(--surface);
+    }
+    .step-badge.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .step-badge.locked { background: var(--danger); color: #fff; border-color: var(--danger); }
+
+    /* ================= CONTROLS ================= */
+    .toolbar {
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px; margin-bottom: 12px;
+    }
+    .toolbar-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    input.ctrl, select.ctrl {
+      font-family: inherit; font-size: 12.5px; font-weight: 700;
+      background: var(--surface-alt); color: var(--text);
+      border: 1px solid var(--border); border-radius: 9px;
+      padding: 6px 10px; outline: none;
+    }
+    .btn {
+      font-family: inherit; font-size: 12px; font-weight: 700;
+      padding: 6px 11px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); cursor: pointer;
+      display: inline-flex; align-items: center; gap: 5px; transition: all 0.15s;
+    }
+    .btn:hover:not(:disabled) { background: var(--surface-alt); border-color: var(--primary); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn-success { background: var(--success); color: #fff; border-color: var(--success); }
+    .btn-warning { background: var(--warning-soft); color: var(--warning); border-color: rgba(217,119,6,0.35); }
+    .btn-danger  { background: var(--danger-soft); color: var(--danger); border-color: rgba(220,38,38,0.35); }
+
+    .tag {
+      font-size: 11px; font-weight: 700; padding: 2px 7px;
+      border-radius: 6px; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px;
+    }
+    .tag-danger { background: var(--danger-soft); color: var(--danger); }
+    .tag-warning { background: var(--warning-soft); color: var(--warning); }
+    .tag-success { background: var(--success-soft); color: var(--success); }
+    .tag-primary { background: var(--primary-soft); color: var(--primary); }
+    .tag-purple { background: var(--purple-soft); color: var(--purple); }
+
+    /* ================= GRADEBOOK TABLE (STICKY RIGHT & LEFT) ================= */
+    .table-wrap {
+      overflow-x: auto; border: 1px solid var(--border); border-radius: 12px;
+      position: relative;
+    }
+    table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+    th, td {
+      text-align: center; padding: 8px 8px;
+      border-bottom: 1px solid var(--border); border-left: 1px solid var(--border);
+      vertical-align: middle; background: var(--surface);
+    }
+    th { background: var(--surface-alt); color: var(--text); font-weight: 800; font-size: 12px; }
+
+    /* Sticky Right (Student Name) */
+    .sticky-right {
+      position: sticky; right: 0; z-index: 6;
+      text-align: right; min-width: 225px;
+      box-shadow: -3px 0 8px rgba(0,0,0,0.05);
+    }
+    th.sticky-right { z-index: 8; background: var(--surface-alt); }
+
+    /* Sticky Left (Final Total) */
+    .sticky-left {
+      position: sticky; left: 0; z-index: 6;
+      min-width: 155px;
+      box-shadow: 3px 0 8px rgba(0,0,0,0.05);
+    }
+    th.sticky-left { z-index: 8; background: var(--surface-alt); }
+
+    .col-header-actions {
+      display: flex; justify-content: center; gap: 4px; margin-top: 4px;
+    }
+    .mini-btn {
+      font-family: inherit; font-size: 10px; font-weight: 800;
+      padding: 2px 6px; border-radius: 5px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--primary); cursor: pointer;
+    }
+    .mini-btn:hover { background: var(--primary); color: #fff; }
+
+    /* Grade Input Cell */
+    .cell-wrap { position: relative; display: inline-flex; align-items: center; justify-content: center; }
+    .grade-input {
+      width: 68px; text-align: center; font-family: inherit;
+      font-size: 14px; font-weight: 800; padding: 6px 4px;
+      border-radius: 8px; border: 1.5px solid var(--border);
+      background: var(--surface-alt); color: var(--text); outline: none;
+      transition: all 0.15s;
+    }
+    .grade-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); background: var(--surface); }
+    .grade-input.val-gh { background: var(--danger-soft); color: var(--danger); border-color: var(--danger); }
+    .grade-input.val-ex { background: var(--warning-soft); color: var(--warning); border-color: var(--warning); }
+    .grade-input.val-em { background: var(--purple-soft); color: var(--purple); border-color: var(--purple); }
+    .grade-input.val-empty { border-style: dashed; border-color: #94a3b8; }
+    .grade-input.val-drop { border-color: var(--warning); box-shadow: 0 0 0 2px var(--warning-soft); }
+    .grade-input:disabled { opacity: 0.7; cursor: not-allowed; }
+
+    .history-dot {
+      position: absolute; top: -4px; left: -4px;
+      width: 10px; height: 10px; border-radius: 50%;
+      background: var(--purple); border: 1.5px solid var(--surface);
+      cursor: help;
+    }
+
+    tr.at-risk td { background: var(--danger-soft); }
+    tr.at-risk td.sticky-right, tr.at-risk td.sticky-left { background: var(--danger-soft); }
+
+    /* ================= MODALS ================= */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(3px); display: none; align-items: center;
+      justify-content: center; z-index: 100; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: 100%; max-width: 520px; background: var(--surface);
+      border: 1px solid var(--border); border-radius: 16px; padding: 18px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.25); display: flex; flex-direction: column; gap: 12px;
+    }
+    .slip-box {
+      border: 1px solid var(--border); border-radius: 12px; padding: 14px;
+      background: var(--surface-alt); font-size: 13px;
+    }
+
+    .toast-container {
+      position: fixed; bottom: 20px; left: 20px; z-index: 120;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .toast {
+      background: #0f172a; color: #fff; padding: 10px 16px;
+      border-radius: 10px; font-size: 13px; font-weight: 600; box-shadow: var(--shadow-md);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ================= TOPBAR ================= -->
+  <header class="topbar">
+    <div class="brand-group">
+      <div class="logo-badge">📝</div>
+      <div class="brand-title">
+        <h1>دفتر الدرجات الشهري الذكي</h1>
+        <span>MonthlyGradebookView • إدخال رأسي سريع + مزامنة الحضور + حوكمة الكنترول</span>
+      </div>
+    </div>
+
+    <nav class="nav-links">
+      <button class="nav-link" onclick="showToast('الانتقال إلى مركز القيادة')">📊 القيادة</button>
+      <button class="nav-link" onclick="showToast('الانتقال إلى سجل الطلاب')">🎓 الطلاب</button>
+      <button class="nav-link" onclick="showToast('الانتقال إلى الحضور')">✅ الحضور</button>
+      <button class="nav-link" onclick="showToast('الانتقال إلى الكتب')">📚 الكتب</button>
+      <button class="nav-link active">📝 دفتر الدرجات</button>
+    </nav>
+
+    <div class="topbar-right">
+      <span class="sync-pill" id="autoSaveBadge">☁️ محفوظ محلياً ✓ تمت المزامنة</span>
+      <button id="themeToggle" class="icon-btn" title="تبديل الوضع الليلي">🌙</button>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- ================= 1. LIVE CLASS STATS ================= -->
+    <section class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label"><span>نسبة إنجاز الرصد</span><span class="tag tag-primary" id="statCompletionTag">0%</span></div>
+        <div class="stat-val" id="statCompletionVal">0%</div>
+        <div class="progress-bar"><div class="progress-fill" id="statCompletionBar" style="width:0%;"></div></div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label"><span>متوسط درجات الشعبة</span><span class="tag tag-success" id="statMaxLabel">من 40</span></div>
+        <div class="stat-val" id="statAvgVal">0.0</div>
+        <div style="font-size:11.5px; color:var(--text-muted);" id="statRoundingHint">السياسة: جبر الكسور (14.5 ➔ 15)</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label"><span>أعلى درجة مرصودة</span><span class="tag tag-purple">الأول</span></div>
+        <div class="stat-val" id="statTopVal">0</div>
+        <div style="font-size:11.5px; color:var(--text-muted);" id="statTopName">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label"><span>المتعثرون (&lt;50%) / مؤجلون (ع)</span><span class="tag tag-danger">متابعة</span></div>
+        <div class="stat-val" style="color:var(--danger);" id="statRiskVal">0</div>
+        <div style="font-size:11.5px; color:var(--text-muted);" id="statMakeupVal">مستحق اختبار تعويضي: 0</div>
+      </div>
+    </section>
+
+    <!-- ================= 2. GRADEBOOK CARD ================= -->
+    <section class="card">
+
+      <!-- Workflow Bar: Draft -> Submitted -> Locked -->
+      <div class="workflow-bar">
+        <div class="steps">
+          <span class="step-badge active" id="stepDraft">1. مسودة (Draft)</span>
+          <span>➔</span>
+          <span class="step-badge" id="stepSubmitted">2. مُعتمد من المعلم (Submitted)</span>
+          <span>➔</span>
+          <span class="step-badge" id="stepLocked">3. مقفل من الكنترول (Locked)</span>
+        </div>
+        <div class="toolbar-group">
+          <button class="btn btn-primary" id="btnSubmit" onclick="submitGradebook()">📤 إرسال للاعتماد</button>
+          <button class="btn btn-danger" id="btnLock" onclick="lockGradebook()" disabled>🔒 قفل الكنترول النهائي</button>
+          <button class="btn btn-warning" id="btnUnlockReq" onclick="openUnlockModal()" style="display:none;">🔓 طلب فتح تعديل</button>
+          <button class="btn" onclick="showToast('🖨️ تم توليد كشف الرصد الرسمي PDF بترويسة المدرسة وتوقيع المعلم والوكيل')">🖨️ طباعة الكشف PDF</button>
+        </div>
+      </div>
+
+      <!-- Schema, Attendance Date Sync & Rounding Controls -->
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <select id="subjectSchemaSelect" class="ctrl" onchange="switchSubjectSchema()">
+            <option value="math">المادة: الرياضيات (تحريري 20 | شفهي 10 | واجبات 5 | مواظبة 5)</option>
+            <option value="quran">المادة: القرآن الكريم (حفظ وتلاوة 25 | تجويد 10 | مواظبة 5)</option>
+          </select>
+
+          <select id="examDateSelect" class="ctrl" onchange="renderTable()" title="مزامنة الغياب مع دفتر الحضور">
+            <option value="2026-12-14">📅 تاريخ الاختبار التحريري: 14 ديسمبر (مزامنة الحضور مفعّلة)</option>
+            <option value="none">بدون ربط بتاريخ محدد</option>
+          </select>
+
+          <select id="roundingPolicy" class="ctrl" onchange="renderTable()">
+            <option value="ceil">الجبر: تقريب الكسور (14.5 ➔ 15)</option>
+            <option value="exact">الجبر: إبقاء الكسور عشرية</option>
+          </select>
+        </div>
+
+        <div class="toolbar-group">
+          <button class="btn btn-success" onclick="syncAttendanceToDiscipline()">🔄 سحب المواظبة من دفتر الحضور</button>
+        </div>
+      </div>
+
+      <!-- Keyboard & Semantics Legend -->
+      <div style="display:flex; flex-wrap:wrap; gap:12px; font-size:11.5px; font-weight:700; margin-bottom:12px; padding:8px 12px; background:var(--surface-alt); border-radius:10px; border:1px solid var(--border);">
+        <span>⌨️ اضغط <strong>Enter</strong> أو <strong>↓</strong> للانتقال الرأسي التلقائي (ويدعم اللصق المباشر Ctrl+V لعمود كامل)</span>
+        <span style="color:var(--danger);">🔴 <strong>غ</strong>: غائب بدون عذر (=0)</span>
+        <span style="color:var(--warning);">🟡 <strong>ع</strong>: بعذر (اختبار تعويضي)</span>
+        <span style="color:var(--purple);">🟣 <strong>م</strong>: معفى (يُستثنى من المقام)</span>
+        <span>⚪ <strong>فارغ</strong>: لم يُرصد بعد</span>
+      </div>
+
+      <!-- Gradebook Matrix Table -->
+      <div class="table-wrap">
+        <table>
+          <thead id="gbHead"></thead>
+          <tbody id="gbBody"></tbody>
+        </table>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- ================= MODAL 1: MONTHLY PROGRESS SLIP (PARENT WHATSAPP) ================= -->
+  <div class="modal-backdrop" id="slipModal">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="font-size:15px;">📩 إشعار المستوى الشهري لولي الأمر</h3>
+        <button class="btn" onclick="closeModal('slipModal')">إغلاق</button>
+      </div>
+      <div class="slip-box" id="slipContent"></div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-success" style="flex:1;" onclick="closeModal('slipModal'); showToast('💬 تم إرسال بطاقة المستوى الشهري لولي الأمر عبر الواتساب')">💬 إرسال عبر واتساب</button>
+        <button class="btn btn-primary" onclick="closeModal('slipModal'); showToast('🖨️ جاري طباعة الإشعار الشهري')">🖨️ طباعة</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 2: UNLOCK REQUEST (AUDIT LOG) ================= -->
+  <div class="modal-backdrop" id="unlockModal">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="font-size:15px;">🔓 طلب فتح تعديل كشف مقفل (Audit Log)</h3>
+        <button class="btn" onclick="closeModal('unlockModal')">إغلاق</button>
+      </div>
+      <p style="font-size:12.5px; color:var(--text-muted);">سيتم فك القفل مؤقتاً وتسجيل كافة التعديلات (القيمة القديمة ➔ الجديدة + السبب) في سجل التدقيق الجنائي.</p>
+      <input type="text" id="unlockReasonInput" class="ctrl" placeholder="اكتب سبب التعديل الإلزامي (مثال: إعادة تصحيح سؤال)..." />
+      <button class="btn btn-primary" onclick="confirmUnlock()">اعتماد فتح التعديل وتسجيله</button>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script>
+    // ================== DYNAMIC ASSESSMENT SCHEMAS ==================
+    const schemas = {
+      math: {
+        name: 'الرياضيات',
+        cols: [
+          { key: 'written',    label: 'تحريري',  max: 20, bulk: false },
+          { key: 'oral',       label: 'شفهي',    max: 10, bulk: false },
+          { key: 'homework',   label: 'واجبات',  max: 5,  bulk: true  },
+          { key: 'discipline', label: 'مواظبة',  max: 5,  bulk: true  }
+        ]
+      },
+      quran: {
+        name: 'القرآن الكريم',
+        cols: [
+          { key: 'written',    label: 'حفظ وتلاوة', max: 25, bulk: false },
+          { key: 'oral',       label: 'تجويد',      max: 10, bulk: false },
+          { key: 'discipline', label: 'مواظبة',     max: 5,  bulk: true  }
+        ]
+      }
+    };
+
+    let currentSchemaKey = 'math';
+    let workflowState = 'draft'; // draft | submitted | locked
+
+    // ================== STUDENTS DATA (SYNCED WITH ATTENDANCE) ==================
+    let students = [
+      {
+        id: 'ST-2041', name: 'عمر طارق الحربي', prevWritten: 18, absentOnExam: true, attPct: 78,
+        scores: { written: 'غ', oral: 8, homework: 4, discipline: 3.5 },
+        history: { oral: 'عُدلت من 6 إلى 8 بواسطة أ. فهد بتاريخ 15/12' }
+      },
+      {
+        id: 'ST-2110', name: 'ياسر علي القحطاني', prevWritten: 19, absentOnExam: false, attPct: 96,
+        scores: { written: 19.5, oral: 10, homework: 5, discipline: 5 },
+        history: {}
+      },
+      {
+        id: 'ST-2205', name: 'أحمد طارق الحربي', prevWritten: 16, absentOnExam: false, attPct: 92,
+        scores: { written: 'ع', oral: 9, homework: 5, discipline: 4.5 },
+        history: {}
+      },
+      {
+        id: 'ST-1990', name: 'سالم محمد العتيبي', prevWritten: 17, absentOnExam: false, attPct: 88,
+        scores: { written: 2, oral: 7, homework: 'م', discipline: 4 }, // هبوط مفاجئ متعمد (17 -> 2) + معفى من الواجبات
+        history: {}
+      },
+      {
+        id: 'ST-2301', name: 'ريان فهد الشمري', prevWritten: 15, absentOnExam: false, attPct: 100,
+        scores: { written: '', oral: 8, homework: 5, discipline: 5 }, // خلية فارغة (Null)
+        history: {}
+      }
+    ];
+
+    // ================== CALCULATION ENGINE ==================
+    function calcStudentResult(s) {
+      const cols = schemas[currentSchemaKey].cols;
+      const policy = document.getElementById('roundingPolicy').value;
+      let earned = 0, effectiveMax = 0, hasMakeup = false, hasEmpty = false;
+
+      cols.forEach(c => {
+        const raw = s.scores[c.key];
+        if (raw === '' || raw === null || raw === undefined) {
+          hasEmpty = true;
+          effectiveMax += c.max;
+        } else if (raw === 'م') {
+          // معفى: يُستثنى من المقام
+        } else if (raw === 'ع') {
+          hasMakeup = true;
+          effectiveMax += c.max;
+        } else if (raw === 'غ') {
+          // غائب بدون عذر = 0
+          effectiveMax += c.max;
+        } else {
+          const num = parseFloat(raw);
+          if (!isNaN(num)) earned += num;
+          effectiveMax += c.max;
+        }
+      });
+
+      const finalEarned = policy === 'ceil' ? Math.ceil(earned) : Math.round(earned * 10) / 10;
+      const pct = effectiveMax > 0 ? Math.round((finalEarned / effectiveMax) * 100) : 0;
+      const isAtRisk = !hasEmpty && !hasMakeup && pct < 50;
+      return { earned: finalEarned, max: effectiveMax, pct, hasMakeup, hasEmpty, isAtRisk };
+    }
+
+    // ================== RENDER TABLE & STATS ==================
+    function renderTable() {
+      const schema = schemas[currentSchemaKey];
+      const examSyncOn = document.getElementById('examDateSelect').value !== 'none';
+      const isLocked = workflowState === 'locked';
+
+      // Head
+      let headHtml = `<tr>
+        <th class="sticky-right">الطالب • تنبيهات الحضور والتعثر</th>
+        <th>الشهر السابق (تحريري)</th>`;
+
+      schema.cols.forEach(c => {
+        headHtml += `<th>
+          <div>${c.label} / ${c.max}</div>
+          ${c.bulk && !isLocked ? `
+            <div class="col-header-actions">
+              <button class="mini-btn" onclick="bulkFillColumn('${c.key}', ${c.max})">⚡ الكل ${c.max}</button>
+            </div>` : ''}
+        </th>`;
+      });
+      headHtml += `<th class="sticky-left">المحصلة النهائية والإشعار</th></tr>`;
+      document.getElementById('gbHead').innerHTML = headHtml;
+
+      // Body & Live Stats
+      let totalCells = 0, filledCells = 0, sumPct = 0, sumEarned = 0, topVal = -1, topName = '—', riskCount = 0, makeupCount = 0;
+
+      let bodyHtml = '';
+      students.forEach((s, rIdx) => {
+        const res = calcStudentResult(s);
+        sumPct += res.pct;
+        sumEarned += res.earned;
+        if (res.earned > topVal) { topVal = res.earned; topName = s.name; }
+        if (res.isAtRisk) riskCount++;
+        if (res.hasMakeup) makeupCount++;
+
+        const writtenVal = parseFloat(s.scores.written);
+        const suddenDrop = !isNaN(writtenVal) && (s.prevWritten - writtenVal >= 8);
+
+        bodyHtml += `<tr class="${res.isAtRisk ? 'at-risk' : ''}">
+          <td class="sticky-right">
+            <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+              <strong>${s.name}</strong>
+              ${examSyncOn && s.absentOnExam ? `<span class="tag tag-danger" title="مسجل غائب في DailyAttendanceView بتاريخ 14 ديسمبر">⚠️ غائب يوم الاختبار</span>` : ''}
+              ${suddenDrop ? `<span class="tag tag-warning" title="انخفاض حاد مقارنة بالشهر السابق (${s.prevWritten}) - تحقق من صحة الإدخال">📉 هبوط مفاجئ؟</span>` : ''}
+            </div>
+            <div style="font-size:11px; color:var(--text-muted);">${s.id} • حضور الشهر: ${s.attPct}%</div>
+          </td>
+          <td style="color:var(--text-muted); font-weight:700;">${s.prevWritten} / 20</td>`;
+
+        schema.cols.forEach((c, cIdx) => {
+          totalCells++;
+          const val = s.scores[c.key] ?? '';
+          if (val !== '') filledCells++;
+
+          let cls = '';
+          if (val === 'غ') cls = 'val-gh';
+          else if (val === 'ع') cls = 'val-ex';
+          else if (val === 'م') cls = 'val-em';
+          else if (val === '') cls = 'val-empty';
+          else if (c.key === 'written' && suddenDrop) cls = 'val-drop';
+
+          const hist = s.history[c.key];
+
+          bodyHtml += `<td>
+            <div class="cell-wrap">
+              <input type="text"
+                class="grade-input ${cls}"
+                data-row="${rIdx}" data-col="${cIdx}" data-key="${c.key}" data-max="${c.max}"
+                value="${val}"
+                placeholder="—"
+                ${isLocked ? 'disabled' : ''}
+                onchange="handleCellChange(${rIdx}, '${c.key}', ${c.max}, this)"
+                onkeydown="handleVerticalNav(event, ${rIdx}, ${cIdx})"
+                onpaste="handleGridPaste(event, ${rIdx}, '${c.key}', ${c.max})"
+              />
+              ${hist ? `<span class="history-dot" title="سجل التعديل: ${hist}"></span>` : ''}
+            </div>
+          </td>`;
+        });
+
+        bodyHtml += `<td class="sticky-left">
+          <div style="font-size:15px; font-weight:800; color:${res.isAtRisk ? 'var(--danger)' : 'var(--text)'};">
+            ${res.earned} <span style="font-size:11.5px; color:var(--text-muted);">/ ${res.max}</span>
+          </div>
+          <div style="display:flex; justify-content:center; gap:4px; flex-wrap:wrap; margin-top:3px;">
+            ${res.hasMakeup ? `<span class="tag tag-warning">⏳ تعويضي (ع)</span>` : `<span class="tag ${res.isAtRisk ? 'tag-danger' : 'tag-success'}">${res.pct}%</span>`}
+            <button class="mini-btn" onclick="openSlipModal(${rIdx})">📩 إشعار</button>
+          </div>
+        </td></tr>`;
+      });
+
+      document.getElementById('gbBody').innerHTML = bodyHtml;
+
+      // Update Live Stats
+      const compPct = Math.round((filledCells / totalCells) * 100);
+      const avgEarned = (sumEarned / students.length).toFixed(1);
+      const fullMax = schema.cols.reduce((a, b) => a + b.max, 0);
+
+      document.getElementById('statCompletionVal').textContent = `${compPct}%`;
+      document.getElementById('statCompletionTag').textContent = `${filledCells}/${totalCells}`;
+      document.getElementById('statCompletionBar').style.width = `${compPct}%`;
+      document.getElementById('statAvgVal').textContent = avgEarned;
+      document.getElementById('statMaxLabel').textContent = `من ${fullMax}`;
+      document.getElementById('statTopVal').textContent = `${topVal} / ${fullMax}`;
+      document.getElementById('statTopName').textContent = topName;
+      document.getElementById('statRiskVal').textContent = `${riskCount} طلاب`;
+      document.getElementById('statMakeupVal').textContent = `مستحق اختبار تعويضي (ع): ${makeupCount}`;
+      document.getElementById('statRoundingHint').textContent = document.getElementById('roundingPolicy').value === 'ceil'
+        ? 'السياسة: جبر الكسور للأعلى (14.5 ➔ 15)' : 'السياسة: إبقاء الكسور عشرية';
+    }
+
+    // ================== DATA ENTRY, VERTICAL NAV & CLIPBOARD PASTE ==================
+    function handleCellChange(rIdx, key, max, inputEl) {
+      let val = inputEl.value.trim();
+      const s = students[rIdx];
+      const oldVal = s.scores[key];
+
+      if (val === '' || ['غ', 'ع', 'م'].includes(val)) {
+        s.scores[key] = val;
+      } else {
+        const num = parseFloat(val);
+        if (isNaN(num) || num < 0 || num > max) {
+          showToast(`⛔ قيمة غير صالحة! المسموح من 0 إلى ${max} أو الرموز (غ، ع، م)`);
+          inputEl.value = oldVal ?? '';
+          return;
+        }
+        if (key === 'written' && s.absentOnExam && document.getElementById('examDateSelect').value !== 'none') {
+          showToast(`⚠️ تنبيه مزامنة: (${s.name}) مسجل غائباً في يوم الاختبار (14/12)! تأكد من صحة الرصد.`);
+        }
+        s.scores[key] = num;
+      }
+
+      if (oldVal !== '' && oldVal !== s.scores[key]) {
+        s.history[key] = `عُدلت من (${oldVal}) إلى (${s.scores[key]}) الآن`;
+      }
+      triggerAutoSave();
+      renderTable();
+    }
+
+    // التنقل الرأسي التلقائي بالضغط على Enter أو سهم الأسفل/الأعلى
+    function handleVerticalNav(e, rIdx, cIdx) {
+      if (e.key === 'Enter' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        e.target.blur();
+        const next = document.querySelector(`.grade-input[data-row="${rIdx + 1}"][data-col="${cIdx}"]`);
+        if (next) { next.focus(); next.select(); }
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        e.target.blur();
+        const prev = document.querySelector(`.grade-input[data-row="${rIdx - 1}"][data-col="${cIdx}"]`);
+        if (prev) { prev.focus(); prev.select(); }
+      }
+    }
+
+    // اللصق المباشر لعمود درجات من Excel أو الحافظة
+    function handleGridPaste(e, startRow, key, max) {
+      const text = (e.clipboardData || window.clipboardData).getData('text');
+      const lines = text.split(/\r?\n/).map(x => x.trim()).filter(x => x !== '');
+      if (lines.length <= 1) return; // لصق عادي لخلية واحدة
+      e.preventDefault();
+      let applied = 0, rejected = 0;
+      lines.forEach((val, idx) => {
+        const r = startRow + idx;
+        if (r >= students.length) return;
+        const num = parseFloat(val);
+        if (['غ', 'ع', 'م'].includes(val) || (!isNaN(num) && num >= 0 && num <= max)) {
+          students[r].scores[key] = ['غ', 'ع', 'م'].includes(val) ? val : num;
+          applied++;
+        } else {
+          rejected++;
+        }
+      });
+      triggerAutoSave();
+      showToast(`📋 تم لصق ${applied} درجة مباشرة${rejected ? ` وتجاهل ${rejected} قيم خارج الحد الأقصى (${max})` : ''}`);
+      renderTable();
+    }
+
+    // ================== BULK FILL & ATTENDANCE SYNC ==================
+    function bulkFillColumn(key, max) {
+      students.forEach(s => {
+        if (s.scores[key] !== 'م') s.scores[key] = max;
+      });
+      triggerAutoSave();
+      showToast(`⚡ تم منح الدرجة الكاملة (${max}) لجميع الطلاب في العمود`);
+      renderTable();
+    }
+
+    function syncAttendanceToDiscipline() {
+      if (workflowState === 'locked') { showToast('🔒 الكشف مقفل ولا يمكن التعديل'); return; }
+      students.forEach(s => {
+        // تحويل نسبة الحضور إلى درجة من 5 (بأقرب نصف درجة)
+        s.scores.discipline = Math.round(((s.attPct / 100) * 5) * 2) / 2;
+      });
+      triggerAutoSave();
+      showToast('🔄 تم سحب درجات المواظبة تلقائياً من دفتر الحضور (DailyAttendanceView)');
+      renderTable();
+    }
+
+    function switchSubjectSchema() {
+      currentSchemaKey = document.getElementById('subjectSchemaSelect').value;
+      showToast(`📘 تم تحميل قالب توزيع الدرجات لمادة: ${schemas[currentSchemaKey].name}`);
+      renderTable();
+    }
+
+    // ================== WORKFLOW: DRAFT -> SUBMITTED -> LOCKED ==================
+    function submitGradebook() {
+      let emptyCount = 0, makeupCount = 0;
+      students.forEach(s => {
+        const r = calcStudentResult(s);
+        if (r.hasEmpty) emptyCount++;
+        if (r.hasMakeup) makeupCount++;
+      });
+      if (emptyCount > 0) {
+        showToast(`⛔ لا يمكن الاعتماد: توجد خلايا فارغة (لم تُرصد بعد) لـ ${emptyCount} طالب!`);
+        return;
+      }
+      if (makeupCount > 0) {
+        showToast(`⚠️ تنبيه: يوجد ${makeupCount} طالب بحالة (ع - اختبار تعويضي). تم الإرسال مع تعليق نتيجته.`);
+      } else {
+        showToast('📤 تم اعتماد الكشف من المعلم وإرساله للوكيل/الكنترول');
+      }
+      workflowState = 'submitted';
+      updateWorkflowUI();
+    }
+
+    function lockGradebook() {
+      workflowState = 'locked';
+      updateWorkflowUI();
+      showToast('🔒 تم قفل الكشف نهائياً من الكنترول! أي تعديل لاحق يتطلب طلب فتح وتوثيق في Audit Log');
+      renderTable();
+    }
+
+    function openUnlockModal() {
+      document.getElementById('unlockReasonInput').value = '';
+      document.getElementById('unlockModal').classList.add('open');
+    }
+
+    function confirmUnlock() {
+      const reason = document.getElementById('unlockReasonInput').value.trim();
+      if (!reason) { showToast('⚠️ يجب كتابة سبب التعديل الإلزامي'); return; }
+      workflowState = 'draft';
+      closeModal('unlockModal');
+      updateWorkflowUI();
+      showToast(`🔓 تم فتح الكشف مؤقتاً وتوثيق السبب في سجل التدقيق الجنائي`);
+      renderTable();
+    }
+
+    function updateWorkflowUI() {
+      document.getElementById('stepDraft').className = `step-badge ${workflowState === 'draft' ? 'active' : ''}`;
+      document.getElementById('stepSubmitted').className = `step-badge ${workflowState === 'submitted' ? 'active' : ''}`;
+      document.getElementById('stepLocked').className = `step-badge ${workflowState === 'locked' ? 'locked' : ''}`;
+      document.getElementById('btnSubmit').disabled = workflowState !== 'draft';
+      document.getElementById('btnLock').disabled = workflowState !== 'submitted';
+      document.getElementById('btnUnlockReq').style.display = workflowState === 'locked' ? 'inline-flex' : 'none';
+    }
+
+    // ================== PARENT MONTHLY PROGRESS SLIP ==================
+    function openSlipModal(rIdx) {
+      const s = students[rIdx];
+      const res = calcStudentResult(s);
+      const schema = schemas[currentSchemaKey];
+      const rows = schema.cols.map(c => `<li><strong>${c.label}:</strong> ${s.scores[c.key] || 'لم يُرصد'} / ${c.max}</li>`).join('');
+      document.getElementById('slipContent').innerHTML = `
+        <div style="font-weight:800; margin-bottom:6px;">بطاقة المستوى الشهري • ${schema.name} (ديسمبر 2026)</div>
+        <div>الطالب: <strong>${s.name}</strong> (${s.id})</div>
+        <ul style="margin:8px 18px;">${rows}</ul>
+        <div style="font-weight:800; color:${res.isAtRisk ? 'var(--danger)' : 'var(--success)'};">
+          المحصلة النهائية: ${res.earned} / ${res.max} (${res.pct}%) ${res.hasMakeup ? '• مستحق لاختبار تعويضي' : ''}
+        </div>
+      `;
+      document.getElementById('slipModal').classList.add('open');
+    }
+
+    // ================== AUTO-SAVE & HELPERS ==================
+    function triggerAutoSave() {
+      const badge = document.getElementById('autoSaveBadge');
+      badge.textContent = '⏳ جاري الحفظ المحلي والمزامنة...';
+      setTimeout(() => { badge.textContent = '☁️ محفوظ محلياً ✓ تمت المزامنة الآن'; }, 600);
+    }
+
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+    function showToast(msg) {
+      const el = document.createElement('div');
+      el.className = 'toast';
+      el.textContent = msg;
+      document.getElementById('toastContainer').appendChild(el);
+      setTimeout(() => el.remove(), 3800);
+    }
+
+    document.getElementById('themeToggle').addEventListener('click', () => {
+      document.body.classList.toggle('dark');
+      document.getElementById('themeToggle').textContent = document.body.classList.contains('dark') ? '☀️' : '🌙';
+    });
+
+    renderTable();
+  </script>
+</body>
+</html>

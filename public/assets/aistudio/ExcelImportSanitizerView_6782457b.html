@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>محرك استيراد وتنظيف الإكسل | ExcelImportSanitizerView</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --primary: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --warning: #d97706;
+      --warning-soft: #fffbeb;
+      --success: #059669;
+      --success-soft: #ecfdf5;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.08);
+      --radius: 14px;
+    }
+
+    body.dark {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-alt: #1e293b;
+      --border: #1f2937;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-soft: rgba(59, 130, 246, 0.14);
+      --danger: #f87171;
+      --danger-soft: rgba(239, 68, 68, 0.14);
+      --warning: #fbbf24;
+      --warning-soft: rgba(245, 158, 11, 0.14);
+      --success: #34d399;
+      --success-soft: rgba(16, 185, 129, 0.14);
+      --purple: #a78bfa;
+      --purple-soft: rgba(139, 92, 246, 0.14);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding-bottom: 50px;
+      transition: background 0.2s, color 0.2s;
+    }
+
+    /* ================= TOPBAR ================= */
+    .topbar {
+      position: sticky; top: 0; z-index: 50;
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 10px 20px; display: flex; flex-wrap: wrap;
+      align-items: center; justify-content: space-between; gap: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+    .brand-group { display: flex; align-items: center; gap: 12px; }
+    .logo-badge {
+      width: 40px; height: 40px; border-radius: 11px;
+      background: linear-gradient(135deg, #059669, #0f766e);
+      color: #fff; display: grid; place-items: center;
+      font-weight: 800; font-size: 18px; flex-shrink: 0;
+    }
+    .brand-title h1 { font-size: 15px; font-weight: 800; line-height: 1.2; }
+    .brand-title span { font-size: 12px; color: var(--text-muted); }
+
+    .nav-links {
+      display: flex; flex-wrap: wrap; background: var(--surface-alt);
+      border: 1px solid var(--border); padding: 4px; border-radius: 11px; gap: 4px;
+    }
+    .nav-link {
+      font-family: inherit; font-size: 12px; font-weight: 700;
+      padding: 6px 10px; border-radius: 8px; border: none;
+      background: transparent; color: var(--text-muted); cursor: pointer;
+    }
+    .nav-link.active { background: var(--surface); color: var(--primary); box-shadow: var(--shadow-sm); }
+
+    .icon-btn {
+      background: var(--surface-alt); border: 1px solid var(--border);
+      color: var(--text); width: 34px; height: 34px; border-radius: 9px;
+      cursor: pointer; display: grid; place-items: center; font-size: 15px;
+    }
+
+    /* ================= LAYOUT & STEPPER ================= */
+    .container {
+      max-width: 1460px; margin: 0 auto; padding: 18px 20px;
+      display: flex; flex-direction: column; gap: 16px;
+    }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 18px; box-shadow: var(--shadow-sm);
+    }
+
+    .stepper {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
+    }
+    @media (max-width: 900px) { .stepper { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 550px) { .stepper { grid-template-columns: 1fr; } }
+
+    .step-card {
+      font-family: inherit; text-align: right;
+      background: var(--surface); border: 1.5px solid var(--border);
+      border-radius: 12px; padding: 11px 14px; cursor: pointer;
+      display: flex; flex-direction: column; gap: 2px; transition: all 0.15s;
+    }
+    .step-card.active {
+      background: var(--primary); color: #fff; border-color: var(--primary);
+      box-shadow: var(--shadow-md);
+    }
+    .step-card.done { border-color: var(--success); }
+    .step-card strong { font-size: 13.5px; }
+    .step-card span { font-size: 11.5px; opacity: 0.85; }
+
+    .step-panel { display: none; flex-direction: column; gap: 16px; }
+    .step-panel.active { display: flex; }
+
+    /* ================= COMMON UI ================= */
+    .toolbar {
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px; margin-bottom: 12px;
+    }
+    .toolbar-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    input.ctrl, select.ctrl {
+      font-family: inherit; font-size: 13px; font-weight: 600;
+      background: var(--surface-alt); color: var(--text);
+      border: 1px solid var(--border); border-radius: 9px;
+      padding: 7px 11px; outline: none;
+    }
+    .btn {
+      font-family: inherit; font-size: 12.5px; font-weight: 700;
+      padding: 7px 13px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px; transition: all 0.15s;
+    }
+    .btn:hover:not(:disabled) { background: var(--surface-alt); border-color: var(--primary); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn-success { background: var(--success); color: #fff; border-color: var(--success); }
+    .btn-warning { background: var(--warning-soft); color: var(--warning); border-color: rgba(217,119,6,0.35); }
+    .btn-danger  { background: var(--danger-soft); color: var(--danger); border-color: rgba(220,38,38,0.35); }
+
+    .tag {
+      font-size: 11px; font-weight: 800; padding: 2px 8px;
+      border-radius: 6px; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;
+    }
+    .tag-danger { background: var(--danger-soft); color: var(--danger); }
+    .tag-warning { background: var(--warning-soft); color: var(--warning); }
+    .tag-success { background: var(--success-soft); color: var(--success); }
+    .tag-primary { background: var(--primary-soft); color: var(--primary); }
+    .tag-purple { background: var(--purple-soft); color: var(--purple); }
+
+    /* ================= STEP 1: DROPZONE ================= */
+    .dropzone {
+      border: 2px dashed var(--primary); border-radius: 14px;
+      background: var(--primary-soft); padding: 32px 20px;
+      text-align: center; display: flex; flex-direction: column;
+      align-items: center; gap: 10px;
+    }
+    .sheet-pills { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .sheet-pill {
+      padding: 7px 14px; border-radius: 9px; border: 1.5px solid var(--border);
+      background: var(--surface-alt); font-size: 12.5px; font-weight: 700; cursor: pointer;
+    }
+    .sheet-pill.active { border-color: var(--success); background: var(--success-soft); color: var(--success); }
+
+    /* ================= TABLES & SANITIZER GRID ================= */
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td {
+      text-align: right; padding: 9px 10px;
+      border-bottom: 1px solid var(--border); vertical-align: middle;
+    }
+    th { background: var(--surface-alt); color: var(--text-muted); font-size: 12px; font-weight: 800; white-space: nowrap; }
+
+    .summary-strip {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px;
+    }
+    @media (max-width: 800px) { .summary-strip { grid-template-columns: repeat(2, 1fr); } }
+    .sum-box {
+      background: var(--surface-alt); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center;
+      font-size: 13px; font-weight: 800;
+    }
+
+    .cell-input {
+      width: 100%; min-width: 90px; font-family: inherit; font-size: 13px; font-weight: 700;
+      padding: 5px 8px; border-radius: 7px; border: 1.5px solid var(--border);
+      background: var(--surface); color: var(--text); outline: none;
+    }
+    .cell-input:focus { border-color: var(--primary); }
+    .cell-err { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); }
+    .cell-warn { background: var(--warning-soft); border-color: var(--warning); color: var(--warning); }
+    .cell-ok { border-color: rgba(5,150,105,0.35); }
+
+    .sanitizer-bar {
+      display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 12px;
+      background: var(--surface-alt); border: 1px solid var(--border);
+      border-radius: 11px; margin-bottom: 12px; align-items: center;
+    }
+
+    .step-footer {
+      display: flex; justify-content: space-between; align-items: center;
+      padding-top: 12px; border-top: 1px solid var(--border); margin-top: 4px;
+    }
+
+    .alert-box {
+      padding: 12px 14px; border-radius: 11px; font-size: 13px; font-weight: 700;
+    }
+    .alert-success { background: var(--success-soft); color: var(--success); border: 1px solid rgba(5,150,105,0.3); }
+    .alert-danger { background: var(--danger-soft); color: var(--danger); border: 1px solid rgba(220,38,38,0.3); }
+
+    .toast-container {
+      position: fixed; bottom: 20px; left: 20px; z-index: 120;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .toast {
+      background: #0f172a; color: #fff; padding: 10px 16px;
+      border-radius: 10px; font-size: 13px; font-weight: 600; box-shadow: var(--shadow-md);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ================= TOPBAR ================= -->
+  <header class="topbar">
+    <div class="brand-group">
+      <div class="logo-badge">📥</div>
+      <div class="brand-title">
+        <h1>محرك استيعاب وتطبيع بيانات الإكسل (ETL)</h1>
+        <span>ExcelImportSanitizerView • تفكيك الملفات المركبة + تنظيف تلقائي + تراجع ذري</span>
+      </div>
+    </div>
+
+    <nav class="nav-links">
+      <button class="nav-link" onclick="showToast('الانتقال إلى مركز القيادة')">📊 القيادة</button>
+      <button class="nav-link" onclick="showToast('الانتقال إلى سجل الطلاب')">🎓 الطلاب</button>
+      <button class="nav-link" onclick="showToast('الانتقال إلى الدرجات')">📝 الدرجات</button>
+      <button class="nav-link" onclick="showToast('الانتقال إلى الكنترول')">🔐 الكنترول</button>
+      <button class="nav-link active">📥 استيراد الإكسل (ETL)</button>
+    </nav>
+
+    <button id="themeToggle" class="icon-btn" title="تبديل الوضع الليلي">🌙</button>
+  </header>
+
+  <main class="container">
+
+    <!-- ================= 4-STEP WIZARD STEPPER ================= -->
+    <div class="stepper">
+      <button class="step-card active" id="stBtn1" onclick="goStep(1)">
+        <strong>1. الرفع واختيار الورقة</strong>
+        <span>سحب الملف + منتقي الأوراق + العام</span>
+      </button>
+      <button class="step-card" id="stBtn2" onclick="goStep(2)">
+        <strong>2. ربط الأعمدة والوجهة</strong>
+        <span>توجيه متعدد الجداول + سياسة التعارض</span>
+      </button>
+      <button class="step-card" id="stBtn3" onclick="goStep(3)">
+        <strong>3. التدقيق والتنظيف (Grid)</strong>
+        <span>إصلاح بضغطة زر + مطابقة الطلاب</span>
+      </button>
+      <button class="step-card" id="stBtn4" onclick="goStep(4)">
+        <strong>4. الاعتماد والتراجع</strong>
+        <span>حفظ ذري + Batch ID + Undo</span>
+      </button>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- STEP 1: UPLOAD & SHEET SELECTOR                                       -->
+    <!-- ===================================================================== -->
+    <section id="step-1" class="step-panel active">
+      <div class="card">
+        <div class="dropzone">
+          <div style="font-size:34px;">📊</div>
+          <h3 style="font-size:16px;">اسحب وأفلت ملف الإكسل هنا (.xls / .xlsx / .csv)</h3>
+          <p style="font-size:12.5px; color:var(--text-muted);">يدعم الملفات المركبة التي تجمع (درجات + غياب + كتب) في ملف واحد مع معالجة فوضى التنسيقات القديمة</p>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
+            <button class="btn btn-primary" onclick="loadSampleFile()">⚡ تحميل ملف تجريبي مركب (درجات+غياب+كتب.xls)</button>
+          </div>
+        </div>
+
+        <div id="fileLoadedBox" style="margin-top:16px; display:flex; flex-direction:column; gap:12px;">
+          <div class="alert-box alert-success">
+            ✅ تم قراءة الملف: <strong>كشف_مجمع_درجات_غياب_كتب_2026.xls</strong> (يحتوي على 3 أوراق عمل • 6 صفوف للعرض)
+          </div>
+
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+            <div>
+              <div style="font-size:12.5px; font-weight:800; margin-bottom:6px;">📑 منتقي أوراق العمل (Sheet Selector):</div>
+              <div class="sheet-pills">
+                <button class="sheet-pill active" onclick="selectSheet(this, 'الشعبة 2/ث - أ')">📄 الشعبة 2/ث - أ (محددة)</button>
+                <button class="sheet-pill" onclick="selectSheet(this, 'الشعبة 1/ث - أ')">📄 الشعبة 1/ث - أ</button>
+                <button class="sheet-pill" onclick="selectSheet(this, 'الكتب والمخزون')">📄 الكتب والمخزون</button>
+              </div>
+            </div>
+            <div>
+              <div style="font-size:12.5px; font-weight:800; margin-bottom:6px;">📅 العام الدراسي والفصل المستهدف:</div>
+              <select class="ctrl" style="width:100%;">
+                <option>2026-2027 • الفصل الدراسي الثاني (ديسمبر)</option>
+                <option>2026-2027 • الفصل الدراسي الأول</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="step-footer">
+          <span></span>
+          <button class="btn btn-primary" onclick="goStep(2)">التالي: ربط الأعمدة والوجهة ➔</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- STEP 2: COLUMN MAPPER, MULTI-TARGET ROUTING & CONFLICT POLICY         -->
+    <!-- ===================================================================== -->
+    <section id="step-2" class="step-panel">
+      <div class="card">
+        <div class="toolbar">
+          <div style="font-size:15px; font-weight:800;">🔗 مطابقة الأعمدة وتوجيه البيانات متعدد الجداول (Multi-Target Routing)</div>
+          <div class="toolbar-group">
+            <select class="ctrl" onchange="showToast('تم تحميل قالب الاستيراد المحفوظ بنجاح')">
+              <option>قالب محفوظ: كشف المعلم المجمع (افتراضي)</option>
+              <option>قالب محفوظ: كشف الوزارة (.xls)</option>
+            </select>
+            <button class="btn" onclick="showToast('💾 تم حفظ ربط الأعمدة كقالب استيراد للأشهر القادمة')">💾 حفظ كقالب</button>
+          </div>
+        </div>
+
+        <div class="table-wrap" style="margin-bottom:14px;">
+          <table>
+            <thead>
+              <tr>
+                <th>عمود ملف الإكسل (المصدر)</th>
+                <th>مثال من البيانات</th>
+                <th>الجدول المستهدف (الوجهة)</th>
+                <th>حقل النظام المطابق</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>رقم الجلوس</strong></td>
+                <td>1001</td>
+                <td><span class="tag tag-primary">سجل الطلاب (المطابقة)</span></td>
+                <td><select class="ctrl"><option>seat_number (مفتاح مطابقة أول)</option></select></td>
+              </tr>
+              <tr>
+                <td><strong>اسم التلميذ</strong></td>
+                <td>عمر طارق الحربي</td>
+                <td><span class="tag tag-primary">سجل الطلاب (المطابقة)</span></td>
+                <td><select class="ctrl"><option>full_name (مطابقة تطبيع نصي)</option></select></td>
+              </tr>
+              <tr>
+                <td><strong>أعمال السنة (من 20)</strong></td>
+                <td>١٨ / 25 / غائب</td>
+                <td><span class="tag tag-purple">📝 جدول رصد الدرجات</span></td>
+                <td><select class="ctrl"><option>gradebook.written_score (الحد الأقصى 20)</option></select></td>
+              </tr>
+              <tr>
+                <td><strong>أيام الغياب</strong></td>
+                <td>٢ / - / معذور</td>
+                <td><span class="tag tag-warning">✅ جدول الحضور والغياب</span></td>
+                <td><select class="ctrl"><option>attendance.absent_days</option></select></td>
+              </tr>
+              <tr>
+                <td><strong>استلام الكتب</strong></td>
+                <td>مستلم / لم يسلم</td>
+                <td><span class="tag tag-success">📚 جدول عُهد الكتب</span></td>
+                <td><select class="ctrl"><option>textbooks.delivered (Boolean)</option></select></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Conflict Resolution Policy -->
+        <div style="background:var(--surface-alt); border:1px solid var(--border); border-radius:11px; padding:12px;">
+          <div style="font-size:13px; font-weight:800; margin-bottom:8px;">⚖️ سياسة حل التعارض (عند وجود بيانات مرصودة مسبقاً في النظام):</div>
+          <div style="display:flex; flex-wrap:wrap; gap:14px; font-size:12.5px; font-weight:700;">
+            <label style="cursor:pointer;"><input type="radio" name="conflictPolicy" value="overwrite" checked /> تحديث الكل (Overwrite)</label>
+            <label style="cursor:pointer;"><input type="radio" name="conflictPolicy" value="blanks" /> ملء الفارغ فقط (Fill Blanks Only)</label>
+            <label style="cursor:pointer;"><input type="radio" name="conflictPolicy" value="skip" /> تخطي المتعارض وعرضه للمراجعة (Skip & Flag)</label>
+          </div>
+        </div>
+
+        <div class="step-footer">
+          <button class="btn" onclick="goStep(1)">⬅ السابق</button>
+          <button class="btn btn-primary" onclick="goStep(3)">التالي: التدقيق والتنظيف (Sanitizer Grid) ➔</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- STEP 3: THE SANITIZER GRID (AUTO-CLEANERS + INLINE EDIT)              -->
+    <!-- ===================================================================== -->
+    <section id="step-3" class="step-panel">
+      <div class="card">
+        <!-- Summary Strip -->
+        <div class="summary-strip">
+          <div class="sum-box"><span>إجمالي الصفوف</span><span id="sumTotal">0</span></div>
+          <div class="sum-box" style="color:var(--success);"><span>✅ جاهز للاستيراد</span><span id="sumReady">0</span></div>
+          <div class="sum-box" style="color:var(--warning);"><span>⚠️ تحذيرات (تشابه)</span><span id="sumWarn">0</span></div>
+          <div class="sum-box" style="color:var(--danger);"><span>🔴 أخطاء حرجة</span><span id="sumErr">0</span></div>
+        </div>
+
+        <!-- One-Click Auto-Sanitizers -->
+        <div class="sanitizer-bar">
+          <strong style="font-size:12.5px;">✨ منظفات تلقائية بضغطة زر:</strong>
+          <button class="btn btn-primary" onclick="autoNormalizeDigits()">🔢 تحويل الأرقام الهندية (١٢٣ ➔ 123)</button>
+          <button class="btn btn-warning" onclick="autoApplyDictionary()">📖 قاموس الغياب (غائب ➔ ABSENT / - ➔ NULL)</button>
+          <button class="btn btn-success" onclick="autoBulkReplaceBooks()">🔄 استبدال "لم يسلم" ➔ false</button>
+          <label style="margin-right:auto; display:flex; align-items:center; gap:6px; font-size:12.5px; font-weight:800; color:var(--danger); cursor:pointer;">
+            <input type="checkbox" id="errorsOnlyToggle" onchange="renderGrid()" />
+            إظهار الصفوف التي تحتوي أخطاء فقط
+          </label>
+        </div>
+
+        <!-- Interactive Spreadsheet-Like Grid -->
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>الاسم في الملف</th>
+                <th>مطابقة هوية الطالب (Entity Resolution)</th>
+                <th>أعمال السنة (الحد الأقصى 20)</th>
+                <th>أيام الغياب</th>
+                <th>استلام الكتب (Boolean)</th>
+                <th>حالة الصف</th>
+              </tr>
+            </thead>
+            <tbody id="sanitizerGridBody"></tbody>
+          </table>
+        </div>
+
+        <div class="step-footer">
+          <button class="btn" onclick="goStep(2)">⬅ السابق</button>
+          <div style="display:flex; gap:8px;">
+            <button class="btn" onclick="showToast('📥 تم تصدير ملف إكسل بالصفوف المرفوضة مع عمود سبب الرفض')">📥 تصدير الصفوف المرفوضة</button>
+            <button class="btn btn-success" id="btnCommitImport" onclick="commitAtomicImport()">🚀 اعتماد وحفظ ذري (Atomic Transaction)</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- STEP 4: FINAL SUMMARY, BATCH ID & UNDO ROLLBACK                       -->
+    <!-- ===================================================================== -->
+    <section id="step-4" class="step-panel">
+      <div class="card" id="commitResultCard">
+        <div class="alert-box alert-success" id="commitStatusBanner" style="margin-bottom:14px;">
+          ✅ <strong>تم الاستيراد بنجاح ضمن معاملة ذرية واحدة (Atomic Transaction)!</strong> • رقم الدفعة: <strong style="font-family:monospace;">BATCH-2026-8841</strong>
+        </div>
+
+        <div class="summary-strip">
+          <div class="sum-box"><span>📝 درجات مرصودة</span><span style="color:var(--primary);" id="resGrades">5</span></div>
+          <div class="sum-box"><span>✅ سجلات غياب</span><span style="color:var(--warning);" id="resAtt">5</span></div>
+          <div class="sum-box"><span>📚 عُهد كتب محدثة</span><span style="color:var(--success);" id="resBooks">5</span></div>
+          <div class="sum-box"><span>🛡️ سجل التدقيق</span><span class="tag tag-primary">مُوثّق ✓</span></div>
+        </div>
+
+        <p style="font-size:13px; color:var(--text-muted); margin-bottom:14px;">
+          تم ربط هذه الدفعة برقم <strong>BATCH-2026-8841</strong> في سجل التدقيق الجنائي (`UsersRolesAuditView`). في حال اكتشفت أن الملف رُفع لشعبة خاطئة، يمكنك إلغاء أثره بالكامل بضغطة زر.
+        </p>
+
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button class="btn btn-danger" id="btnUndoBatch" onclick="undoImportBatch()">⏪ تراجع عن هذه الدفعة بالكامل (Undo Import Batch)</button>
+          <button class="btn" onclick="showToast('📥 تم تحميل تقرير الاستيراد والصفوف المرفوضة')">📥 تحميل تقرير الدفعة</button>
+          <button class="btn btn-primary" onclick="goStep(1)">➕ استيراد ملف جديد</button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script>
+    // ================== MESSY EXCEL SAMPLE DATA ==================
+    let rows = [
+      { id: 1, rawName: 'عمر طارق الحربي', matchStatus: 'matched', matchedStudent: 'عمر طارق الحربي (ST-2041)', score: '١٨', absent: '٢', books: 'true' },
+      { id: 2, rawName: 'ياسر علي القحطاني', matchStatus: 'matched', matchedStudent: 'ياسر علي القحطاني (ST-2110)', score: '25', absent: '0', books: 'لم يسلم' }, // خطأ نطاق: 25 > 20 + نص في الكتب
+      { id: 3, rawName: 'احمد طارق الحربي', matchStatus: 'fuzzy', matchedStudent: '', score: 'غائب', absent: '-', books: 'لم يسلم' }, // تشابه محتمل + قاموس غياب
+      { id: 4, rawName: 'سالم محمد العتيبي', matchStatus: 'matched', matchedStudent: 'سالم محمد العتيبي (ST-1990)', score: 'معذور', absent: '١', books: 'true' }, // قاموس معذور + رقم هندي
+      { id: 5, rawName: 'طارق ناصر السبيعي', matchStatus: 'missing', matchedStudent: '', score: '16', absent: '0', books: 'true', missingAction: 'pending' } // غير موجود في السجل
+    ];
+
+    const hindiMap = { '٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9' };
+    function toEnDigits(str) { return String(str).replace(/[٠-٩]/g, d => hindiMap[d]).trim(); }
+
+    // ================== VALIDATION ENGINE ==================
+    function validateRow(r) {
+      let errors = [], warnings = [];
+
+      // 1. Identity validation
+      if (r.matchStatus === 'missing' && r.missingAction === 'pending') errors.push('طالب غير مسجل');
+      if (r.matchStatus === 'fuzzy' && !r.matchedStudent) warnings.push('تأكيد تطابق الاسم');
+
+      // 2. Score validation (max 20, or ABSENT / EXCUSED)
+      const sc = String(r.score).trim();
+      if (/[٠-٩]/.test(sc)) errors.push('أرقام هندية في الدرجة');
+      else if (!['ABSENT (0)', 'EXCUSED'].includes(sc)) {
+        const num = Number(sc);
+        if (sc === '' || isNaN(num)) errors.push('نص غير رقمي في الدرجة');
+        else if (num < 0 || num > 20) errors.push('تجاوز الحد الأقصى (20)');
+      }
+
+      // 3. Absent validation
+      const ab = String(r.absent).trim();
+      if (/[٠-٩]/.test(ab)) errors.push('أرقام هندية في الغياب');
+      else if (ab !== 'NULL' && (ab === '' || isNaN(Number(ab)))) errors.push('قيمة غياب غير صالحة');
+
+      // 4. Books boolean validation
+      if (!['true', 'false'].includes(String(r.books).trim())) errors.push('قيمة كتب غير منطقية');
+
+      return { errors, warnings, isReady: errors.length === 0 && warnings.length === 0 };
+    }
+
+    // ================== RENDER SANITIZER GRID ==================
+    function renderGrid() {
+      const errorsOnly = document.getElementById('errorsOnlyToggle').checked;
+      let ready = 0, warn = 0, err = 0;
+
+      const html = rows.map((r, idx) => {
+        const v = validateRow(r);
+        if (v.errors.length > 0) err++;
+        else if (v.warnings.length > 0) warn++;
+        else ready++;
+
+        if (errorsOnly && v.errors.length === 0 && v.warnings.length === 0) return '';
+
+        // Identity cell
+        let idCell = '';
+        if (r.matchStatus === 'matched') {
+          idCell = `<span class="tag tag-success">✓ مطابق مؤكد: ${r.matchedStudent}</span>`;
+        } else if (r.matchStatus === 'fuzzy') {
+          idCell = `
+            <select class="ctrl" style="padding:4px 8px; font-size:12px; border-color:var(--warning);" onchange="resolveFuzzy(${idx}, this.value)">
+              <option value="">⚠️ تشابه محتمل - اختر الطالب...</option>
+              <option value="أحمد طارق الحربي (ST-2205)" ${r.matchedStudent ? 'selected' : ''}>أحمد طارق الحربي (ST-2205)</option>
+            </select>`;
+        } else {
+          idCell = r.missingAction === 'ignore'
+            ? `<span class="tag tag-warning">تم تجاهل الصف</span>`
+            : (r.missingAction === 'create'
+                ? `<span class="tag tag-primary">➕ سيتم إنشاء قيد طالب جديد</span>`
+                : `<div style="display:flex; gap:4px; flex-wrap:wrap;">
+                    <span class="tag tag-danger">🔴 غير موجود</span>
+                    <button class="btn" style="padding:2px 6px; font-size:11px;" onclick="resolveMissing(${idx}, 'create')">+ قيد جديد</button>
+                    <button class="btn" style="padding:2px 6px; font-size:11px;" onclick="resolveMissing(${idx}, 'ignore')">تجاهل</button>
+                   </div>`);
+        }
+
+        const scErr = v.errors.some(e => e.includes('الدرجة') || e.includes('الحد الأقصى'));
+        const abErr = v.errors.some(e => e.includes('غياب'));
+        const bkErr = v.errors.some(e => e.includes('كتب'));
+
+        const statusBadge = v.errors.length
+          ? `<span class="tag tag-danger" title="${v.errors.join(' • ')}">🔴 ${v.errors[0]}</span>`
+          : (v.warnings.length
+              ? `<span class="tag tag-warning">⚠️ ${v.warnings[0]}</span>`
+              : `<span class="tag tag-success">✅ جاهز</span>`);
+
+        return `
+          <tr>
+            <td>${r.id}</td>
+            <td><strong>${r.rawName}</strong></td>
+            <td>${idCell}</td>
+            <td><input type="text" class="cell-input ${scErr ? 'cell-err' : 'cell-ok'}" value="${r.score}" onchange="editCell(${idx}, 'score', this.value)" /></td>
+            <td><input type="text" class="cell-input ${abErr ? 'cell-err' : 'cell-ok'}" value="${r.absent}" onchange="editCell(${idx}, 'absent', this.value)" /></td>
+            <td><input type="text" class="cell-input ${bkErr ? 'cell-err' : 'cell-ok'}" value="${r.books}" onchange="editCell(${idx}, 'books', this.value)" /></td>
+            <td>${statusBadge}</td>
+          </tr>
+        `;
+      }).join('');
+
+      document.getElementById('sanitizerGridBody').innerHTML = html || `<tr><td colspan="7" style="text-align:center; padding:20px; color:var(--success); font-weight:800;">🎉 ممتاز! لا توجد أي أخطاء أو تحذيرات متبقية.</td></tr>`;
+      document.getElementById('sumTotal').textContent = rows.length;
+      document.getElementById('sumReady').textContent = ready;
+      document.getElementById('sumWarn').textContent = warn;
+      document.getElementById('sumErr').textContent = err;
+    }
+
+    // ================== INLINE EDITS & ONE-CLICK SANITIZERS ==================
+    function editCell(idx, field, val) {
+      rows[idx][field] = val.trim();
+      renderGrid();
+    }
+
+    function resolveFuzzy(idx, val) {
+      if (val) { rows[idx].matchedStudent = val; rows[idx].matchStatus = 'matched'; }
+      renderGrid();
+    }
+
+    function resolveMissing(idx, action) {
+      rows[idx].missingAction = action;
+      renderGrid();
+    }
+
+    function autoNormalizeDigits() {
+      rows.forEach(r => {
+        r.score = toEnDigits(r.score);
+        r.absent = toEnDigits(r.absent);
+      });
+      showToast('🔢 تم تحويل جميع الأرقام الهندية (١٢٣) إلى عربية (123) وإزالة المسافات الزائدة');
+      renderGrid();
+    }
+
+    function autoApplyDictionary() {
+      rows.forEach(r => {
+        if (['غ', 'غائب'].includes(r.score)) r.score = 'ABSENT (0)';
+        if (['م', 'معذور'].includes(r.score)) r.score = 'EXCUSED';
+        if (['-', '/', ''].includes(r.absent)) r.absent = 'NULL';
+      });
+      showToast('📖 تم تطبيق قاموس التحويل (غائب ➔ ABSENT | معذور ➔ EXCUSED | - ➔ NULL)');
+      renderGrid();
+    }
+
+    function autoBulkReplaceBooks() {
+      rows.forEach(r => {
+        if (r.books === 'لم يسلم') r.books = 'false';
+      });
+      showToast('🔄 تم استبدال جميع قيم "لم يسلم" في عمود الكتب إلى false');
+      renderGrid();
+    }
+
+    // ================== WIZARD NAVIGATION & COMMIT / ROLLBACK ==================
+    function goStep(n) {
+      document.querySelectorAll('.step-panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.step-card').forEach(b => b.classList.remove('active'));
+      document.getElementById(`step-${n}`).classList.add('active');
+      document.getElementById(`stBtn${n}`).classList.add('active');
+      if (n === 3) renderGrid();
+    }
+
+    function loadSampleFile() {
+      showToast('📊 تم تحميل الملف المركب (درجات+غياب+كتب.xls) بنجاح');
+      goStep(2);
+    }
+
+    function selectSheet(btn, name) {
+      document.querySelectorAll('.sheet-pill').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      showToast(`تم اختيار ورقة العمل: ${name}`);
+    }
+
+    function commitAtomicImport() {
+      const errCount = parseInt(document.getElementById('sumErr').textContent);
+      if (errCount > 0) {
+        showToast(`⛔ لا يمكن الحفظ الذري بوجود ${errCount} أخطاء حرجة! استخدم المنظفات التلقائية أو صحح القيم الحمراء أولاً.`);
+        return;
+      }
+      const activeCount = rows.filter(r => r.missingAction !== 'ignore').length;
+      document.getElementById('resGrades').textContent = activeCount;
+      document.getElementById('resAtt').textContent = activeCount;
+      document.getElementById('resBooks').textContent = activeCount;
+      document.getElementById('btnUndoBatch').disabled = false;
+      document.getElementById('commitStatusBanner').className = 'alert-box alert-success';
+      document.getElementById('commitStatusBanner').innerHTML = `✅ <strong>تم الاستيراد بنجاح ضمن معاملة ذرية واحدة (Atomic Transaction)!</strong> • رقم الدفعة: <strong style="font-family:monospace;">BATCH-2026-8841</strong>`;
+      goStep(4);
+      showToast('🚀 تم الحفظ الذري في الجداول الثلاثة وتسجيل الدفعة في Audit Log');
+    }
+
+    function undoImportBatch() {
+      document.getElementById('commitStatusBanner').className = 'alert-box alert-danger';
+      document.getElementById('commitStatusBanner').innerHTML = `⏪ <strong>تم التراجع عن الدفعة (BATCH-2026-8841) بالكامل!</strong> أُلغي أثر الملف من جداول الدرجات والغياب والكتب وتم توثيق ذلك في سجل التدقيق.`;
+      document.getElementById('btnUndoBatch').disabled = true;
+      showToast('⏪ تم تنفيذ التراجع الآمن (Undo Import Batch) بنجاح');
+    }
+
+    function showToast(msg) {
+      const el = document.createElement('div');
+      el.className = 'toast';
+      el.textContent = msg;
+      document.getElementById('toastContainer').appendChild(el);
+      setTimeout(() => el.remove(), 3600);
+    }
+
+    document.getElementById('themeToggle').addEventListener('click', () => {
+      document.body.classList.toggle('dark');
+      document.getElementById('themeToggle').textContent = document.body.classList.contains('dark') ? '☀️' : '🌙';
+    });
+
+    renderGrid();
+  </script>
+</body>
+</html>

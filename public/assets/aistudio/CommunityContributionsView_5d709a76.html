@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>المساهمات المجتمعية والذمم المالية | CommunityContributionsView</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --primary: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --warning: #d97706;
+      --warning-soft: #fffbeb;
+      --success: #059669;
+      --success-soft: #ecfdf5;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.08);
+      --radius: 14px;
+    }
+
+    body.dark {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-alt: #1e293b;
+      --border: #1f2937;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-soft: rgba(59, 130, 246, 0.14);
+      --danger: #f87171;
+      --danger-soft: rgba(239, 68, 68, 0.14);
+      --warning: #fbbf24;
+      --warning-soft: rgba(245, 158, 11, 0.14);
+      --success: #34d399;
+      --success-soft: rgba(16, 185, 129, 0.14);
+      --purple: #a78bfa;
+      --purple-soft: rgba(139, 92, 246, 0.14);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding-bottom: 50px;
+      transition: background 0.2s, color 0.2s;
+    }
+
+    /* ================= TOPBAR ================= */
+    .topbar {
+      position: sticky; top: 0; z-index: 50;
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 10px 20px; display: flex; flex-wrap: wrap;
+      align-items: center; justify-content: space-between; gap: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+    .brand-group { display: flex; align-items: center; gap: 12px; }
+    .logo-badge {
+      width: 40px; height: 40px; border-radius: 11px;
+      background: linear-gradient(135deg, #059669, #1d4ed8);
+      color: #fff; display: grid; place-items: center;
+      font-weight: 800; font-size: 18px; flex-shrink: 0;
+    }
+    .brand-title h1 { font-size: 15px; font-weight: 800; line-height: 1.2; }
+    .brand-title span { font-size: 12px; color: var(--text-muted); }
+
+    .nav-links {
+      display: flex; flex-wrap: wrap; background: var(--surface-alt);
+      border: 1px solid var(--border); padding: 4px; border-radius: 11px; gap: 4px;
+    }
+    .nav-link {
+      font-family: inherit; font-size: 12px; font-weight: 700;
+      padding: 6px 10px; border-radius: 8px; border: none;
+      background: transparent; color: var(--text-muted); cursor: pointer;
+    }
+    .nav-link.active { background: var(--surface); color: var(--primary); box-shadow: var(--shadow-sm); }
+
+    .topbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .icon-btn {
+      background: var(--surface-alt); border: 1px solid var(--border);
+      color: var(--text); width: 34px; height: 34px; border-radius: 9px;
+      cursor: pointer; display: grid; place-items: center; font-size: 15px;
+    }
+
+    /* ================= LAYOUT ================= */
+    .container {
+      max-width: 1460px; margin: 0 auto; padding: 18px 20px;
+      display: flex; flex-direction: column; gap: 16px;
+    }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow-sm);
+    }
+
+    /* ================= EXECUTIVE SUMMARY BAR ================= */
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    @media (max-width: 1024px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 600px) { .kpi-grid { grid-template-columns: 1fr; } }
+
+    .kpi-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .kpi-label { font-size: 12px; font-weight: 700; color: var(--text-muted); display: flex; justify-content: space-between; }
+    .kpi-val { font-size: 21px; font-weight: 800; }
+
+    /* ================= TABS ================= */
+    .tabs-bar {
+      display: flex; flex-wrap: wrap; gap: 8px;
+      border-bottom: 2px solid var(--border); padding-bottom: 10px;
+    }
+    .tab-btn {
+      font-family: inherit; font-size: 13px; font-weight: 800;
+      padding: 8px 15px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text-muted); cursor: pointer;
+    }
+    .tab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .tab-panel { display: none; flex-direction: column; gap: 14px; }
+    .tab-panel.active { display: flex; }
+
+    /* ================= CONTROLS & TAGS ================= */
+    .toolbar {
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px; margin-bottom: 12px;
+    }
+    .toolbar-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    input.ctrl, select.ctrl, textarea.ctrl {
+      font-family: inherit; font-size: 13px; font-weight: 600;
+      background: var(--surface-alt); color: var(--text);
+      border: 1px solid var(--border); border-radius: 9px;
+      padding: 7px 11px; outline: none;
+    }
+    .btn {
+      font-family: inherit; font-size: 12px; font-weight: 700;
+      padding: 6px 11px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); cursor: pointer;
+      display: inline-flex; align-items: center; gap: 5px; transition: all 0.15s;
+    }
+    .btn:hover { background: var(--surface-alt); border-color: var(--primary); }
+    .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn-success { background: var(--success); color: #fff; border-color: var(--success); }
+    .btn-warning { background: var(--warning-soft); color: var(--warning); border-color: rgba(217,119,6,0.35); }
+    .btn-danger  { background: var(--danger-soft); color: var(--danger); border-color: rgba(220,38,38,0.35); }
+
+    .tag {
+      font-size: 11px; font-weight: 800; padding: 3px 8px;
+      border-radius: 7px; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;
+    }
+    .tag-alayh  { background: var(--danger-soft); color: var(--danger); border: 1px solid rgba(220,38,38,0.25); }
+    .tag-lahu   { background: var(--success-soft); color: var(--success); border: 1px solid rgba(5,150,105,0.25); }
+    .tag-zero   { background: var(--surface-alt); color: var(--text-muted); border: 1px solid var(--border); }
+    .tag-primary { background: var(--primary-soft); color: var(--primary); }
+    .tag-purple { background: var(--purple-soft); color: var(--purple); }
+    .tag-warning { background: var(--warning-soft); color: var(--warning); }
+
+    /* ================= TABLES ================= */
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td {
+      text-align: right; padding: 10px 12px;
+      border-bottom: 1px solid var(--border); vertical-align: middle;
+    }
+    th { background: var(--surface-alt); color: var(--text-muted); font-size: 12px; font-weight: 800; white-space: nowrap; }
+    tr:hover td { background: var(--surface-alt); }
+    tr.voided td { text-decoration: line-through; opacity: 0.6; }
+
+    /* ================= PROJECTS GRID ================= */
+    .projects-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+    @media (max-width: 800px) { .projects-grid { grid-template-columns: 1fr; } }
+    .project-card {
+      background: var(--surface-alt); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .progress-bar { width: 100%; height: 8px; background: var(--border); border-radius: 99px; overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--success); border-radius: 99px; }
+
+    /* ================= MODALS & THERMAL RECEIPT ================= */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(3px); display: none; align-items: center;
+      justify-content: center; z-index: 100; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: 100%; max-width: 680px; max-height: 90vh; overflow-y: auto;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; padding: 18px; box-shadow: 0 20px 50px rgba(0,0,0,0.25);
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    @media (max-width: 600px) { .form-grid { grid-template-columns: 1fr; } }
+    .form-group { display: flex; flex-direction: column; gap: 4px; }
+    .form-group label { font-size: 12px; font-weight: 700; color: var(--text-muted); }
+
+    .thermal-receipt {
+      width: 300px; margin: 0 auto; background: #fff; color: #0f172a;
+      border: 1px dashed #334155; padding: 14px; border-radius: 8px;
+      font-family: 'Cairo', monospace; font-size: 12px;
+    }
+    .thermal-hr { border: none; border-top: 1px dashed #94a3b8; margin: 8px 0; }
+
+    .toast-container {
+      position: fixed; bottom: 20px; left: 20px; z-index: 120;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .toast {
+      background: #0f172a; color: #fff; padding: 10px 16px;
+      border-radius: 10px; font-size: 13px; font-weight: 600; box-shadow: var(--shadow-md);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ================= TOPBAR ================= -->
+  <header class="topbar">
+    <div class="brand-group">
+      <div class="logo-badge">💰</div>
+      <div class="brand-title">
+        <h1>المساهمات المجتمعية والذمم المالية</h1>
+        <span>CommunityContributionsView • اتجاه صريح (له / عليه) + تعدد عملات + قيد عكسي</span>
+      </div>
+    </div>
+
+    <nav class="nav-links">
+      <button class="nav-link" onclick="showToast('الانتقال إلى مركز القيادة')">📊 القيادة</button>
+      <button class="nav-link" onclick="showToast('الانتقال إلى سجل الطلاب')">🎓 الطلاب</button>
+      <button class="nav-link" onclick="showToast('الانتقال إلى الكتب')">📚 الكتب</button>
+      <button class="nav-link" onclick="showToast('الانتقال إلى الدرجات')">📝 الدرجات</button>
+      <button class="nav-link active">💰 المساهمات والمالية</button>
+    </nav>
+
+    <div class="topbar-right">
+      <!-- محدد العملة لمنع خلط العملات في الجمع -->
+      <select id="currencyFilter" class="ctrl" onchange="renderAll()" title="منع خلط العملات في الجمع">
+        <option value="YER">العملة: الريال اليمني (ر.ي)</option>
+        <option value="SAR">العملة: الريال السعودي (ر.س)</option>
+        <option value="USD">العملة: الدولار الأمريكي ($)</option>
+      </select>
+      <button class="btn btn-warning" onclick="openZReportModal()">🧾 إغلاق الصندوق (Z-Report)</button>
+      <button id="themeToggle" class="icon-btn" title="تبديل الوضع الليلي">🌙</button>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- ================= 1. EXECUTIVE SUMMARY BAR ================= -->
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label"><span>إجمالي المستحق على الطلاب (عليه)</span><span class="tag tag-alayh">🔴 متأخرات</span></div>
+        <div class="kpi-val" style="color:var(--danger);" id="kpiTotalAlayh">0</div>
+        <div style="font-size:11.5px; color:var(--text-muted);">مساهمات مستحقة لم تُحصّل بعد</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>إجمالي المستحق للطلاب (له)</span><span class="tag tag-lahu">🟢 فائض دائن</span></div>
+        <div class="kpi-val" style="color:var(--success);" id="kpiTotalLahu">0</div>
+        <div style="font-size:11.5px; color:var(--text-muted);">مبالغ مدفوعة بالزيادة (تُرد أو تُرحّل)</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>إجمالي المحصّل الفعلي</span><span class="tag tag-primary">الصندوق</span></div>
+        <div class="kpi-val" id="kpiTotalCollected">0</div>
+        <div style="font-size:11.5px; color:var(--text-muted);">نقدي + محافظ إلكترونية</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>إجمالي الإعفاءات المعتمدة</span><span class="tag tag-purple">تكافل</span></div>
+        <div class="kpi-val" style="color:var(--purple);" id="kpiTotalWaivers">0</div>
+        <div style="font-size:11.5px; color:var(--text-muted);">أيتام / أسر أشد فقراً / أبناء معلمين</div>
+      </div>
+    </section>
+
+    <!-- ================= 2. NAVIGATION TABS ================= -->
+    <div class="tabs-bar">
+      <button class="tab-btn active" data-tab="tab-ledger">👨‍👩‍👧‍👦 1. ذمم الطلاب والحساب العائلي (له / عليه)</button>
+      <button class="tab-btn" data-tab="tab-donors">🤝 2. التبرعات العينية ومشاريع مجلس الآباء</button>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 1: STUDENT & FAMILY CONSOLIDATED LEDGER                           -->
+    <!-- ===================================================================== -->
+    <section id="tab-ledger" class="tab-panel active">
+      <div class="card">
+        <div class="toolbar">
+          <div class="toolbar-group">
+            <input type="text" id="searchInput" class="ctrl" style="min-width:240px;" placeholder="🔍 بحث باسم الطالب أو ولي الأمر..." oninput="renderLedgerTable()" />
+            <select id="viewModeSelect" class="ctrl" onchange="renderLedgerTable()">
+              <option value="students">عرض: ملفات الطلاب الفردية</option>
+              <option value="families">عرض: الحساب العائلي المجمع (ولي الأمر)</option>
+            </select>
+            <select id="dirFilter" class="ctrl" onchange="renderLedgerTable()">
+              <option value="all">كل الذمم</option>
+              <option value="alayh">🔴 عليه للمدرسة فقط</option>
+              <option value="lahu">🟢 له عند المدرسة فقط</option>
+              <option value="zero">⚪ خالص الذمة</option>
+            </select>
+          </div>
+          <div class="toolbar-group">
+            <button class="btn btn-primary" onclick="openVoucherModal('receipt')">➕ سند قبض</button>
+            <button class="btn btn-success" onclick="openVoucherModal('refund')">💸 سند صرف / رد فائض</button>
+            <button class="btn btn-warning" onclick="openWaiverModal()">🛡️ اعتماد إعفاء / خصم</button>
+            <button class="btn" onclick="generateBatchReminders()">💬 مطالبات سداد مهذبة</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>الطالب / ولي الأمر</th>
+                <th>تفاصيل الاستحقاق والأقساط</th>
+                <th>المحصّل الفعلي</th>
+                <th>الإعفاءات المعتمدة</th>
+                <th>الاتجاه الفعلي للذمة (له / عليه)</th>
+                <th>إجراءات وسندات</th>
+              </tr>
+            </thead>
+            <tbody id="ledgerTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 2: COMMUNITY DONORS, IN-KIND & EARMARKED PROJECTS                 -->
+    <!-- ===================================================================== -->
+    <section id="tab-donors" class="tab-panel">
+      <div class="card">
+        <div class="toolbar">
+          <div style="font-size:15px; font-weight:800;">🏗️ المشاريع الموجهة (Earmarked Funds)</div>
+          <button class="btn btn-primary" onclick="showToast('➕ تم فتح نموذج تسجيل تبرع نقدي أو عيني جديد')">+ تسجيل مساهمة مجتمعية / عينية</button>
+        </div>
+
+        <div class="projects-grid" style="margin-bottom:16px;">
+          <div class="project-card">
+            <div style="display:flex; justify-content:space-between; font-weight:800; font-size:14px;">
+              <span>☀️ مشروع منظومة الطاقة الشمسية للمدرسة</span>
+              <span class="tag tag-lahu">82% مكتمل</span>
+            </div>
+            <div style="font-size:12px; color:var(--text-muted);">المجمع: 1,640,000 ر.ي من أصل 2,000,000 ر.ي • المصروف: 1,400,000 ر.ي</div>
+            <div class="progress-bar"><div class="progress-fill" style="width:82%;"></div></div>
+          </div>
+          <div class="project-card">
+            <div style="display:flex; justify-content:space-between; font-weight:800; font-size:14px;">
+              <span>🧪 صندوق صيانة المعمل المدرسي</span>
+              <span class="tag tag-primary">100% مكتمل</span>
+            </div>
+            <div style="font-size:12px; color:var(--text-muted);">المجمع: 450,000 ر.ي • المصروف: 420,000 ر.ي (فائض 30,000 ر.ي)</div>
+            <div class="progress-bar"><div class="progress-fill" style="width:100%; background:var(--primary);"></div></div>
+          </div>
+        </div>
+
+        <div style="font-size:14px; font-weight:800; margin-bottom:8px;">🤝 سجل الداعمين والمساهمات العينية والنقدية (شفافية مجلس الآباء)</div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>الداعم / الشريك المجتمعي</th>
+                <th>نوع المساهمة</th>
+                <th>الوصف / أوجه الصرف</th>
+                <th>القيمة التقديرية / النقدية</th>
+                <th>المشروع المخصص</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>الحاج / علي محمد السالم (تاجر)</strong></td>
+                <td><span class="tag tag-purple">عينية (In-Kind)</span></td>
+                <td>توريد 4 ألواح طاقة شمسية + بطاريتين ليثيوم</td>
+                <td><strong>1,200,000 ر.ي</strong></td>
+                <td>منظومة الطاقة الشمسية</td>
+              </tr>
+              <tr>
+                <td><strong>مجلس الآباء والأمهات</strong></td>
+                <td><span class="tag tag-lahu">نقدية</span></td>
+                <td>صيانة مقاعد وطلاء فصول الدور الأول</td>
+                <td><strong>350,000 ر.ي</strong></td>
+                <td>صيانة المعمل والفصول</td>
+              </tr>
+              <tr>
+                <td><strong>مكتبة المعرفة</strong></td>
+                <td><span class="tag tag-purple">عينية (In-Kind)</span></td>
+                <td>50 حقيبة مدرسية وأدوات مكتبية للأسر الأشد فقراً</td>
+                <td><strong>250,000 ر.ي</strong></td>
+                <td>صندوق التكافل الطلابي</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ================= MODAL 1: DETAILED STATEMENT OF ACCOUNT (كشف الحساب) ================= -->
+  <div class="modal-backdrop" id="statementModal">
+    <div class="modal-box" style="max-width:780px;">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="font-size:15px;" id="stmtTitle">📄 كشف حساب تفصيلي</h3>
+        <div style="display:flex; gap:6px;">
+          <button class="btn btn-primary" onclick="showToast('📄 تم تصدير كشف الحساب التفصيلي PDF مختوماً')">📄 PDF تفصيلي</button>
+          <button class="btn" onclick="closeModal('statementModal')">إغلاق</button>
+        </div>
+      </div>
+      <div id="stmtClearanceGate"></div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>التاريخ</th>
+              <th>البيان / رقم السند</th>
+              <th>الاستحقاق (عليه)</th>
+              <th>المدفوع / الفائض (له)</th>
+              <th>الرصيد التراكمي</th>
+              <th>الحالة</th>
+              <th>رقابة</th>
+            </tr>
+          </thead>
+          <tbody id="stmtTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 2: VOUCHER (RECEIPT / REFUND / THERMAL PREVIEW) ================= -->
+  <div class="modal-backdrop" id="voucherModal">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="font-size:15px;" id="voucherModalTitle">🧾 إصدار سند قبض</h3>
+        <button class="btn" onclick="closeModal('voucherModal')">إغلاق</button>
+      </div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>الطالب / الحساب</label>
+          <select id="vStudentSelect" class="ctrl"></select>
+        </div>
+        <div class="form-group">
+          <label>الصندوق / المحفظة المستلمة</label>
+          <select id="vCashbox" class="ctrl">
+            <option>الصندوق النقدي الرئيسي</option>
+            <option>محفظة جوالي / الكريمي</option>
+            <option>حساب البنك الأهلي</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>المبلغ (<span id="vCurLabel">ر.ي</span>)</label>
+          <input type="number" id="vAmount" class="ctrl" value="5000" />
+        </div>
+        <div class="form-group">
+          <label>البند</label>
+          <select id="vCategory" class="ctrl">
+            <option>قسط المساهمة المجتمعية</option>
+            <option>صندوق دعم المعلم</option>
+            <option>غرامة كتاب تالف/مفقود</option>
+            <option>رد فائض رصيد دائن (له)</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn btn-primary" onclick="saveVoucher()">حفظ السند وإظهار الإيصال الحراري</button>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 3: THERMAL RECEIPT (80mm) ================= -->
+  <div class="modal-backdrop" id="thermalModal">
+    <div class="modal-box" style="max-width:380px;">
+      <div class="thermal-receipt" id="thermalContent"></div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-primary" style="flex:1;" onclick="closeModal('thermalModal'); showToast('🖨️ جاري الطباعة على الطابعة الحرارية 80mm')">🖨️ طباعة حرارية</button>
+        <button class="btn btn-success" onclick="closeModal('thermalModal'); showToast('💬 تم مشاركة صورة الإيصال المختوم عبر الواتساب')">💬 واتساب</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 4: WAIVER / EXEMPTION ================= -->
+  <div class="modal-backdrop" id="waiverModal">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="font-size:15px;">🛡️ اعتماد إعفاء / تخفيض رسمي (Waiver)</h3>
+        <button class="btn" onclick="closeModal('waiverModal')">إغلاق</button>
+      </div>
+      <div class="form-grid">
+        <div class="form-group"><label>الطالب</label><select id="wStudentSelect" class="ctrl"></select></div>
+        <div class="form-group"><label>مبلغ الإعفاء</label><input type="number" id="wAmount" class="ctrl" value="3000" /></div>
+      </div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>فئة الإعفاء</label>
+          <select id="wType" class="ctrl">
+            <option>حالة اجتماعية / أسر أشد فقراً</option>
+            <option>يتيم</option>
+            <option>أبناء المعلمين</option>
+            <option>خصم الإخوة (ربط عائلي)</option>
+          </select>
+        </div>
+        <div class="form-group"><label>رقم القرار / موافقة المدير (إلزامي)</label><input type="text" id="wDecision" class="ctrl" value="DEC-2026-41" /></div>
+      </div>
+      <button class="btn btn-primary" onclick="saveWaiver()">اعتماد الإعفاء وخصمه من الاستحقاق</button>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 5: DAILY CASH CLOSING (Z-REPORT) ================= -->
+  <div class="modal-backdrop" id="zReportModal">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="font-size:15px;">🧾 إغلاق الصندوق اليومي (Daily Cash Closing / Z-Report)</h3>
+        <button class="btn" onclick="closeModal('zReportModal')">إغلاق</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>العملة</th><th>المقبوضات</th><th>المدفوعات</th><th>الصافي بالنظام</th><th>النقد الفعلي بالدرج</th></tr></thead>
+          <tbody>
+            <tr><td><strong>ريال يمني (ر.ي)</strong></td><td>25,000</td><td>2,000</td><td><strong>23,000</strong></td><td><input type="number" class="ctrl" style="width:110px;" value="23000" /></td></tr>
+            <tr><td><strong>ريال سعودي (ر.س)</strong></td><td>1,200</td><td>0</td><td><strong>1,200</strong></td><td><input type="number" class="ctrl" style="width:110px;" value="1200" /></td></tr>
+            <tr><td><strong>دولار ($)</strong></td><td>150</td><td>0</td><td><strong>150</strong></td><td><input type="number" class="ctrl" style="width:110px;" value="150" /></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <button class="btn btn-success" onclick="closeModal('zReportModal'); showToast('✅ تمت مطابقة الدرج وإغلاق الصندوق اليومي بنجاح (بدون عجز أو زيادة)')">اعتماد إغلاق الصندوق اليومي</button>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script>
+    const curSymbols = { YER: 'ر.ي', SAR: 'ر.س', USD: '$' };
+    let currentVoucherType = 'receipt';
+    let currentStmtStudentId = null;
+
+    // ================== MOCK FINANCIAL DATA (EXPLICIT LE / ALAYH) ==================
+    let accounts = [
+      {
+        id: 'ST-2041', name: 'عمر طارق الحربي', guardian: 'طارق الحربي (0551234987)', currency: 'YER',
+        installments: 'قسط1: مستحق | قسط2: فبراير 2027',
+        entries: [
+          { id: 'E1', date: '2026-09-01', desc: 'مساهمة مجتمعية سنوية (قسط 1)', debit: 10000, credit: 0, type: 'fee', voided: false },
+          { id: 'E2', date: '2026-10-15', desc: 'غرامة كتاب فيزياء مفقود (ربط الكتب)', debit: 2000, credit: 0, type: 'fine', voided: false },
+          { id: 'E3', date: '2026-11-02', desc: 'سند قبض #1041 (الصندوق النقدي)', debit: 0, credit: 7000, type: 'payment', voided: false }
+        ]
+      },
+      {
+        id: 'ST-2205', name: 'أحمد طارق الحربي', guardian: 'طارق الحربي (0551234987)', currency: 'YER',
+        installments: 'قسط1: مسدد | خصم إخوة معتمد',
+        entries: [
+          { id: 'E4', date: '2026-09-01', desc: 'مساهمة مجتمعية سنوية', debit: 10000, credit: 0, type: 'fee', voided: false },
+          { id: 'E5', date: '2026-09-05', desc: 'إعفاء خصم إخوة (قرار #DEC-12)', debit: 0, credit: 2000, type: 'waiver', voided: false },
+          { id: 'E6', date: '2026-09-10', desc: 'سند قبض #1012 (محفظة الكريمي)', debit: 0, credit: 10000, type: 'payment', voided: false }
+        ] // الرصيد: له 2,000
+      },
+      {
+        id: 'ST-2110', name: 'ياسر علي القحطاني', guardian: 'علي القحطاني (0563344551)', currency: 'YER',
+        installments: 'معفى كلياً (يتيم)',
+        entries: [
+          { id: 'E7', date: '2026-09-01', desc: 'مساهمة مجتمعية سنوية', debit: 10000, credit: 0, type: 'fee', voided: false },
+          { id: 'E8', date: '2026-09-02', desc: 'إعفاء كلي - يتيم (قرار #DEC-04)', debit: 0, credit: 10000, type: 'waiver', voided: false }
+        ] // خالص الذمة 0
+      },
+      {
+        id: 'ST-1984', name: 'سارة محمد العلي', guardian: 'محمد العلي (0509876543)', currency: 'SAR',
+        installments: 'قسط1: مستحق',
+        entries: [
+          { id: 'E9', date: '2026-09-01', desc: 'رسوم ومساهمة الأنشطة', debit: 500, credit: 0, type: 'fee', voided: false },
+          { id: 'E10', date: '2026-10-01', desc: 'سند قبض #2004 (تحويل بنكي)', debit: 0, credit: 350, type: 'payment', voided: false }
+        ] // عليه 150 ر.س
+      }
+    ];
+
+    // ================== ACCOUNTING ENGINE (NO NEGATIVE SIGNS) ==================
+    function calcAccountSummary(acc) {
+      let debit = 0, paid = 0, waivers = 0;
+      acc.entries.forEach(e => {
+        if (e.voided) return;
+        debit += e.debit;
+        if (e.type === 'waiver') waivers += e.credit;
+        else paid += e.credit;
+      });
+      const net = debit - (paid + waivers); // >0 => عليه، <0 => له، 0 => خالص
+      const dir = net > 0 ? 'alayh' : (net < 0 ? 'lahu' : 'zero');
+      return { debit, paid, waivers, absBal: Math.abs(net), dir, net };
+    }
+
+    function formatDirectionBadge(absBal, dir, curSym) {
+      if (dir === 'alayh') return `<span class="tag tag-alayh">🔴 عليه للمدرسة: ${absBal.toLocaleString()} ${curSym}</span>`;
+      if (dir === 'lahu')  return `<span class="tag tag-lahu">🟢 له عند المدرسة: ${absBal.toLocaleString()} ${curSym}</span>`;
+      return `<span class="tag tag-zero">⚪ خالص الذمة (متزن): 0</span>`;
+    }
+
+    // ================== RENDER LEDGER & KPIs ==================
+    function renderAll() {
+      const cur = document.getElementById('currencyFilter').value;
+      const sym = curSymbols[cur];
+      const byCur = accounts.filter(a => a.currency === cur);
+
+      let totAlayh = 0, totLahu = 0, totPaid = 0, totWaivers = 0;
+      byCur.forEach(a => {
+        const s = calcAccountSummary(a);
+        if (s.dir === 'alayh') totAlayh += s.absBal;
+        if (s.dir === 'lahu') totLahu += s.absBal;
+        totPaid += s.paid;
+        totWaivers += s.waivers;
+      });
+
+      document.getElementById('kpiTotalAlayh').textContent = `${totAlayh.toLocaleString()} ${sym}`;
+      document.getElementById('kpiTotalLahu').textContent = `${totLahu.toLocaleString()} ${sym}`;
+      document.getElementById('kpiTotalCollected').textContent = `${totPaid.toLocaleString()} ${sym}`;
+      document.getElementById('kpiTotalWaivers').textContent = `${totWaivers.toLocaleString()} ${sym}`;
+
+      renderLedgerTable();
+    }
+
+    function renderLedgerTable() {
+      const cur = document.getElementById('currencyFilter').value;
+      const sym = curSymbols[cur];
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      const mode = document.getElementById('viewModeSelect').value;
+      const dirF = document.getElementById('dirFilter').value;
+
+      const byCur = accounts.filter(a => a.currency === cur);
+      const tbody = document.getElementById('ledgerTableBody');
+
+      if (mode === 'families') {
+        // تجميع الحساب العائلي لولي الأمر
+        const famMap = {};
+        byCur.forEach(a => {
+          if (!famMap[a.guardian]) famMap[a.guardian] = { guardian: a.guardian, kids: [], debit: 0, paid: 0, waivers: 0, net: 0 };
+          const s = calcAccountSummary(a);
+          famMap[a.guardian].kids.push(a.name);
+          famMap[a.guardian].debit += s.debit;
+          famMap[a.guardian].paid += s.paid;
+          famMap[a.guardian].waivers += s.waivers;
+          famMap[a.guardian].net += s.net;
+        });
+
+        const fams = Object.values(famMap).filter(f => !q || (f.guardian + f.kids.join(' ')).toLowerCase().includes(q));
+        tbody.innerHTML = fams.map(f => {
+          const dir = f.net > 0 ? 'alayh' : (f.net < 0 ? 'lahu' : 'zero');
+          if (dirF !== 'all' && dir !== dirF) return '';
+          return `
+            <tr>
+              <td><strong>👨‍👩‍👧‍👦 ولي الأمر: ${f.guardian}</strong><div style="font-size:11.5px; color:var(--text-muted);">الأبناء: ${f.kids.join('، ')}</div></td>
+              <td>${f.debit.toLocaleString()} ${sym}</td>
+              <td style="color:var(--success); font-weight:700;">${f.paid.toLocaleString()} ${sym}</td>
+              <td style="color:var(--purple); font-weight:700;">${f.waivers.toLocaleString()} ${sym}</td>
+              <td>${formatDirectionBadge(Math.abs(f.net), dir, sym)}</td>
+              <td><button class="btn btn-primary" onclick="openVoucherModal('receipt')">💳 دفعة عائلية موحدة</button></td>
+            </tr>
+          `;
+        }).join('');
+        return;
+      }
+
+      const filtered = byCur.filter(a => {
+        const s = calcAccountSummary(a);
+        if (dirF !== 'all' && s.dir !== dirF) return false;
+        if (q && !(a.name + a.guardian + a.id).toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      tbody.innerHTML = filtered.map(a => {
+        const s = calcAccountSummary(a);
+        return `
+          <tr>
+            <td><strong>${a.name}</strong><div style="font-size:11.5px; color:var(--text-muted);">${a.id} • ${a.guardian}</div></td>
+            <td><strong>${s.debit.toLocaleString()} ${sym}</strong><div style="font-size:11px; color:var(--text-muted);">${a.installments}</div></td>
+            <td style="color:var(--success); font-weight:700;">${s.paid.toLocaleString()} ${sym}</td>
+            <td style="color:var(--purple); font-weight:700;">${s.waivers.toLocaleString()} ${sym}</td>
+            <td>${formatDirectionBadge(s.absBal, s.dir, sym)}</td>
+            <td>
+              <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                <button class="btn" onclick="openStatementModal('${a.id}')">📄 كشف الحساب</button>
+                ${s.dir === 'alayh' ? `<button class="btn btn-primary" onclick="openVoucherModal('receipt', '${a.id}')">سند قبض</button>` : ''}
+                ${s.dir === 'lahu' ? `<button class="btn btn-success" onclick="openVoucherModal('refund', '${a.id}')">رد فائض</button>` : ''}
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // ================== STATEMENT OF ACCOUNT & VOID/REVERSAL ==================
+    function openStatementModal(studentId) {
+      currentStmtStudentId = studentId;
+      const acc = accounts.find(a => a.id === studentId);
+      const sym = curSymbols[acc.currency];
+      const sum = calcAccountSummary(acc);
+
+      document.getElementById('stmtTitle').textContent = `📄 كشف حساب: ${acc.name} (${acc.currency})`;
+      document.getElementById('stmtClearanceGate').innerHTML = sum.dir === 'zero'
+        ? `<div class="tag tag-lahu" style="padding:8px 12px;">✅ بوابة إخلاء الطرف المالي: الطالب خالص الذمة ومسموح بنقله أو طباعة شهادته.</div>`
+        : `<div class="tag ${sum.dir === 'alayh' ? 'tag-alayh' : 'tag-warning'}" style="padding:8px 12px;">⚠️ تنبيه إخلاء الطرف (StudentsRegistryView): الطالب ${sum.dir === 'alayh' ? 'عليه' : 'له'} ${sum.absBal.toLocaleString()} ${sym} يجب تصفيتها قبل النقل.</div>`;
+
+      let running = 0;
+      document.getElementById('stmtTableBody').innerHTML = acc.entries.map(e => {
+        if (!e.voided) running += (e.debit - e.credit);
+        const dir = running > 0 ? 'alayh' : (running < 0 ? 'lahu' : 'zero');
+        return `
+          <tr class="${e.voided ? 'voided' : ''}">
+            <td>${e.date}</td>
+            <td><strong>${e.desc}</strong> ${e.voided ? '<span class="tag tag-alayh">ملغى بقيد عكسي</span>' : ''}</td>
+            <td style="color:var(--danger); font-weight:700;">${e.debit ? e.debit.toLocaleString() : '—'}</td>
+            <td style="color:var(--success); font-weight:700;">${e.credit ? e.credit.toLocaleString() : '—'}</td>
+            <td><strong>${Math.abs(running).toLocaleString()} ${sym}</strong></td>
+            <td>${formatDirectionBadge(Math.abs(running), dir, sym)}</td>
+            <td>
+              ${!e.voided && e.type === 'payment'
+                ? `<button class="btn btn-danger" style="padding:2px 7px; font-size:11px;" onclick="voidEntry('${acc.id}', '${e.id}')">عكس سند</button>`
+                : '—'}
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      document.getElementById('statementModal').classList.add('open');
+    }
+
+    function voidEntry(accId, entryId) {
+      const reason = prompt('اكتب سبب إلغاء/عكس السند (يُسجّل في سجل التدقيق الجنائي، ولا يُحذف السند أبداً):');
+      if (!reason) return;
+      const acc = accounts.find(a => a.id === accId);
+      const entry = acc.entries.find(e => e.id === entryId);
+      entry.voided = true;
+      acc.entries.push({
+        id: 'REV-' + Date.now(), date: '2026-12-16',
+        desc: `قيد عكسي لـ (${entry.desc}) • السبب: ${reason}`,
+        debit: 0, credit: 0, type: 'reversal', voided: false
+      });
+      showToast('🔄 تم تنفيذ القيد العكسي وتوثيق السبب في Audit Log دون حذف السند الأصلي');
+      openStatementModal(accId);
+      renderAll();
+    }
+
+    // ================== VOUCHERS & WAIVERS ==================
+    function openVoucherModal(type, preselectId) {
+      currentVoucherType = type;
+      const cur = document.getElementById('currencyFilter').value;
+      document.getElementById('voucherModalTitle').textContent = type === 'receipt' ? '➕ إصدار سند قبض رسمي' : '💸 إصدار سند صرف / رد فائض (له)';
+      document.getElementById('vCurLabel').textContent = curSymbols[cur];
+      const byCur = accounts.filter(a => a.currency === cur);
+      document.getElementById('vStudentSelect').innerHTML = byCur.map(a => `<option value="${a.id}" ${a.id === preselectId ? 'selected' : ''}>${a.name}</option>`).join('');
+      document.getElementById('voucherModal').classList.add('open');
+    }
+
+    function saveVoucher() {
+      const id = document.getElementById('vStudentSelect').value;
+      const amount = parseFloat(document.getElementById('vAmount').value);
+      const cashbox = document.getElementById('vCashbox').value;
+      const cat = document.getElementById('vCategory').value;
+      if (!amount || amount <= 0) return;
+
+      const acc = accounts.find(a => a.id === id);
+      const sym = curSymbols[acc.currency];
+      const vNo = Math.floor(3000 + Math.random() * 900);
+
+      if (currentVoucherType === 'receipt') {
+        acc.entries.push({ id: 'V' + vNo, date: '2026-12-16', desc: `سند قبض #${vNo} - ${cat} (${cashbox})`, debit: 0, credit: amount, type: 'payment', voided: false });
+      } else {
+        acc.entries.push({ id: 'V' + vNo, date: '2026-12-16', desc: `سند صرف/رد فائض #${vNo} (${cashbox})`, debit: amount, credit: 0, type: 'refund', voided: false });
+      }
+
+      const sum = calcAccountSummary(acc);
+      closeModal('voucherModal');
+      renderAll();
+
+      // إظهار الإيصال الحراري 80mm
+      document.getElementById('thermalContent').innerHTML = `
+        <div style="text-align:center; font-weight:800; font-size:14px;">المدرسة النموذجية الأهلية</div>
+        <div style="text-align:center; font-size:11px;">${currentVoucherType === 'receipt' ? 'سند قبض مساهمة مجتمعية' : 'سند صرف / رد فائض'} #${vNo}</div>
+        <hr class="thermal-hr"/>
+        <div>التاريخ: 2026-12-16</div>
+        <div>الطالب: <strong>${acc.name}</strong></div>
+        <div>البند: ${cat}</div>
+        <div>الصندوق: ${cashbox}</div>
+        <hr class="thermal-hr"/>
+        <div style="font-size:15px; font-weight:800; text-align:center;">المبلغ: ${amount.toLocaleString()} ${sym}</div>
+        <div style="text-align:center; margin-top:4px;">الرصيد المتبقي: <strong>${sum.dir === 'alayh' ? 'عليه ' : (sum.dir === 'lahu' ? 'له ' : 'خالص الذمة ')}${sum.absBal.toLocaleString()} ${sym}</strong></div>
+        <hr class="thermal-hr"/>
+        <div style="text-align:center; font-size:10px;">توقيع المحاسب • إيصال معتمد إلكترونياً</div>
+      `;
+      document.getElementById('thermalModal').classList.add('open');
+    }
+
+    function openWaiverModal() {
+      const cur = document.getElementById('currencyFilter').value;
+      const byCur = accounts.filter(a => a.currency === cur);
+      document.getElementById('wStudentSelect').innerHTML = byCur.map(a => `<option value="${a.id}">${a.name}</option>`).join('');
+      document.getElementById('waiverModal').classList.add('open');
+    }
+
+    function saveWaiver() {
+      const id = document.getElementById('wStudentSelect').value;
+      const amt = parseFloat(document.getElementById('wAmount').value);
+      const type = document.getElementById('wType').value;
+      const dec = document.getElementById('wDecision').value.trim();
+      if (!amt || !dec) { showToast('⚠️ يرجى إدخال مبلغ الإعفاء ورقم القرار الإلزامي'); return; }
+
+      const acc = accounts.find(a => a.id === id);
+      acc.entries.push({ id: 'W' + Date.now(), date: '2026-12-16', desc: `إعفاء معتمد (${type} - قرار ${dec})`, debit: 0, credit: amt, type: 'waiver', voided: false });
+      closeModal('waiverModal');
+      showToast(`🛡️ تم اعتماد الإعفاء (${type}) وخصمه من ذمة الطالب`);
+      renderAll();
+    }
+
+    function generateBatchReminders() {
+      const cur = document.getElementById('currencyFilter').value;
+      const overdue = accounts.filter(a => a.currency === cur && calcAccountSummary(a).dir === 'alayh');
+      showToast(`💬 تم توليد ${overdue.length} رسالة تذكير مهذبة عبر الواتساب لأولياء الأمور الذين (عليهم) مستحقات`);
+    }
+
+    function openZReportModal() { document.getElementById('zReportModal').classList.add('open'); }
+
+    // ================== TABS & HELPERS ==================
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(btn.dataset.tab).classList.add('active');
+      });
+    });
+
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+    function showToast(msg) {
+      const el = document.createElement('div');
+      el.className = 'toast';
+      el.textContent = msg;
+      document.getElementById('toastContainer').appendChild(el);
+      setTimeout(() => el.remove(), 3600);
+    }
+
+    document.getElementById('themeToggle').addEventListener('click', () => {
+      document.body.classList.toggle('dark');
+      document.getElementById('themeToggle').textContent = document.body.classList.contains('dark') ? '☀️' : '🌙';
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>

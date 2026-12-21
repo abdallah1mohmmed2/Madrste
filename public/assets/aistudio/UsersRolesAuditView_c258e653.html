@@ -1,0 +1,1001 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مركز الحوكمة والأمن | UsersRolesAuditView</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --primary: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --warning: #d97706;
+      --warning-soft: #fffbeb;
+      --success: #059669;
+      --success-soft: #ecfdf5;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+      --radius: 14px;
+    }
+
+    body.dark {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-alt: #1e293b;
+      --border: #1f2937;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-soft: rgba(59, 130, 246, 0.14);
+      --danger: #f87171;
+      --danger-soft: rgba(239, 68, 68, 0.14);
+      --warning: #fbbf24;
+      --warning-soft: rgba(245, 158, 11, 0.14);
+      --success: #34d399;
+      --success-soft: rgba(16, 185, 129, 0.14);
+      --purple: #a78bfa;
+      --purple-soft: rgba(139, 92, 246, 0.14);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      transition: background 0.2s, color 0.2s;
+    }
+
+    /* ================= IMPERSONATION BANNER ================= */
+    .impersonate-bar {
+      display: none;
+      background: linear-gradient(90deg, #b45309, #d97706);
+      color: #fff;
+      padding: 8px 20px;
+      font-size: 13px;
+      font-weight: 700;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .impersonate-bar.active { display: flex; }
+
+    /* ================= TOPBAR (LINKED WITH DASHBOARD) ================= */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+    .brand-group { display: flex; align-items: center; gap: 12px; }
+    .logo-badge {
+      width: 40px; height: 40px; border-radius: 11px;
+      background: linear-gradient(135deg, #1d4ed8, #4f46e5);
+      color: #fff; display: grid; place-items: center;
+      font-weight: 800; font-size: 18px; flex-shrink: 0;
+    }
+    .brand-title h1 { font-size: 15px; font-weight: 800; line-height: 1.2; }
+    .brand-title span { font-size: 12px; color: var(--text-muted); }
+
+    .nav-links {
+      display: flex;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      padding: 4px;
+      border-radius: 11px;
+      gap: 4px;
+    }
+    .nav-link {
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .nav-link.active {
+      background: var(--surface);
+      color: var(--primary);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .topbar-right { display: flex; align-items: center; gap: 8px; }
+    .icon-btn {
+      background: var(--surface-alt); border: 1px solid var(--border);
+      color: var(--text); width: 34px; height: 34px; border-radius: 9px;
+      cursor: pointer; display: grid; place-items: center; font-size: 15px;
+    }
+
+    /* ================= CONTAINER & TABS ================= */
+    .container {
+      max-width: 1420px;
+      margin: 0 auto;
+      padding: 18px 20px 50px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .tabs-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      border-bottom: 2px solid var(--border);
+      padding-bottom: 10px;
+    }
+    .tab-btn {
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 800;
+      padding: 9px 16px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-muted);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.15s;
+    }
+    .tab-btn:hover { border-color: var(--primary); color: var(--text); }
+    .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .tab-panel { display: none; flex-direction: column; gap: 16px; }
+    .tab-panel.active { display: flex; }
+
+    /* ================= CARDS & COMMON UI ================= */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow-sm);
+    }
+    .section-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .section-title { font-size: 15px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+
+    .grid-2 { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; }
+    @media (max-width: 1024px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .tag {
+      font-size: 11px; font-weight: 700; padding: 2px 8px;
+      border-radius: 6px; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;
+    }
+    .tag-danger { background: var(--danger-soft); color: var(--danger); }
+    .tag-warning { background: var(--warning-soft); color: var(--warning); }
+    .tag-success { background: var(--success-soft); color: var(--success); }
+    .tag-primary { background: var(--primary-soft); color: var(--primary); }
+    .tag-purple { background: var(--purple-soft); color: var(--purple); }
+
+    .btn {
+      font-family: inherit; font-size: 12px; font-weight: 700;
+      padding: 6px 11px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); cursor: pointer; transition: all 0.15s;
+    }
+    .btn:hover { background: var(--surface-alt); border-color: var(--primary); }
+    .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-success { background: var(--success); color: #fff; border-color: var(--success); }
+    .btn-warning { background: var(--warning-soft); color: var(--warning); border-color: rgba(217,119,6,0.35); }
+    .btn-danger { background: var(--danger-soft); color: var(--danger); border-color: rgba(220,38,38,0.35); }
+    .btn-danger:hover { background: var(--danger); color: #fff; }
+
+    input.ctrl, select.ctrl, textarea.ctrl {
+      font-family: inherit; font-size: 13px; font-weight: 600;
+      background: var(--surface-alt); color: var(--text);
+      border: 1px solid var(--border); border-radius: 9px;
+      padding: 7px 11px; outline: none;
+    }
+    input.ctrl:focus, select.ctrl:focus, textarea.ctrl:focus { border-color: var(--primary); }
+
+    /* ================= TABLES ================= */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td {
+      text-align: right;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    th {
+      background: var(--surface-alt);
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    tr:hover td { background: var(--surface-alt); }
+    tr.row-sensitive td { background: var(--danger-soft); }
+
+    /* ================= PROGRESS & LOAD COUNTER ================= */
+    .load-box {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .progress-bar {
+      width: 100%; height: 9px; background: var(--border);
+      border-radius: 99px; overflow: hidden; margin-top: 6px;
+    }
+    .progress-fill { height: 100%; border-radius: 99px; transition: width 0.3s, background 0.3s; }
+
+    /* ================= DIFF BADGES ================= */
+    .diff-box {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      padding: 3px 8px;
+      border-radius: 7px;
+    }
+    .diff-old { color: var(--danger); text-decoration: line-through; }
+    .diff-new { color: var(--success); }
+
+    /* ================= MODALS ================= */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(3px); display: none; align-items: center;
+      justify-content: center; z-index: 100; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: 100%; max-width: 540px; background: var(--surface);
+      border: 1px solid var(--border); border-radius: 16px;
+      padding: 18px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .form-group { display: flex; flex-direction: column; gap: 5px; }
+    .form-group label { font-size: 12.5px; font-weight: 700; color: var(--text-muted); }
+
+    /* ================= TOAST ================= */
+    .toast-container {
+      position: fixed; bottom: 20px; left: 20px; z-index: 120;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .toast {
+      background: #0f172a; color: #fff; padding: 10px 16px;
+      border-radius: 10px; font-size: 13px; font-weight: 600;
+      box-shadow: var(--shadow-md);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- شريط محاكاة الصلاحيات (Impersonate / View As) -->
+  <div class="impersonate-bar" id="impersonateBar">
+    <span id="impersonateText">👁️ وضع المعاينة (View As): أنت تتصفح النظام الآن بصلاحيات ...</span>
+    <button class="btn" style="background:#fff; color:#92400e; border:none;" onclick="exitImpersonation()">إنهاء المحاكاة والعودة للمدير</button>
+  </div>
+
+  <!-- الشريط العلوي المربوط بمركز القيادة -->
+  <header class="topbar">
+    <div class="brand-group">
+      <div class="logo-badge">🛡️</div>
+      <div class="brand-title">
+        <h1>مركز الحوكمة وأمن المعلومات (GRC)</h1>
+        <span>UsersRolesAuditView • مرتبط بملف شؤون الموظفين وسجل التدقيق الجنائي</span>
+      </div>
+    </div>
+
+    <nav class="nav-links">
+      <button class="nav-link" onclick="showToast('الانتقال إلى شاشة مركز القيادة التشغيلي (DashboardHomeView)')">📊 مركز القيادة (Dashboard)</button>
+      <button class="nav-link active">🛡️ الحوكمة والصلاحيات والتدقيق</button>
+    </nav>
+
+    <div class="topbar-right">
+      <span class="tag tag-danger">🔒 سجل التدقيق غير قابل للحذف</span>
+      <button id="themeToggle" class="icon-btn" title="تبديل الوضع الليلي">🌙</button>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- ================= 3 TABS ARCHITECTURE ================= -->
+    <div class="tabs-bar">
+      <button class="tab-btn active" data-tab="tab-staff">👥 1. الكادر والحسابات والجلسات</button>
+      <button class="tab-btn" data-tab="tab-rbac">🔑 2. الأدوار والإسناد الأكاديمي</button>
+      <button class="tab-btn" data-tab="tab-audit">🕵️ 3. الرقابة وسجل التدقيق الجنائي <span class="tag tag-danger" id="auditCountBadge">4</span></button>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 1: الكادر والحسابات (HR Integration, Sessions, Handover, Delegation) -->
+    <!-- ===================================================================== -->
+    <section id="tab-staff" class="tab-panel active">
+      <div class="card">
+        <div class="section-header">
+          <div class="section-title">👥 حسابات المستخدمين المرتبطة بملف شؤون الموظفين (HR)</div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <input type="text" id="staffSearch" class="ctrl" placeholder="بحث بالاسم أو الرقم الوظيفي..." />
+            <button class="btn btn-primary" onclick="openDelegationModal()">⏱️ تفويض صلاحيات مؤقت</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>الموظف والرقم الوظيفي (HR)</th>
+                <th>الدور ونطاق البيانات</th>
+                <th>الحالة الوظيفية (HR)</th>
+                <th>الجلسات النشطة</th>
+                <th>التفويض المؤقت</th>
+                <th>إجراءات الحوكمة والأمن</th>
+              </tr>
+            </thead>
+            <tbody id="staffTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 2: الأدوار والإسناد الأكاديمي (RBAC Matrix + Teacher Load & Conflict) -->
+    <!-- ===================================================================== -->
+    <section id="tab-rbac" class="tab-panel">
+      <div class="grid-2">
+        <!-- اليمين: مصفوفة الصلاحيات التفصيلية وقفل السنوات -->
+        <div class="card">
+          <div class="section-header">
+            <div class="section-title">🔐 مصفوفة الصلاحيات التفصيلية (Granular RBAC)</div>
+            <select id="rbacRoleSelect" class="ctrl">
+              <option value="teacher">الدور: معلم</option>
+              <option value="supervisor">الدور: مشرف أكاديمي</option>
+              <option value="accountant">الدور: محاسب مالي</option>
+            </select>
+          </div>
+
+          <!-- قيد النطاق الزمني (Term/Year Lock) -->
+          <div class="load-box" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div>
+              <div style="font-size:13px; font-weight:800;">🔒 قيد النطاق الزمني (Term/Year Lock)</div>
+              <div style="font-size:12px; color:var(--text-muted);">السنوات الدراسية المنتهية مغلقة تلقائياً ضد التعديل (للقراءة فقط)</div>
+            </div>
+            <label style="display:flex; align-items:center; gap:6px; font-size:12.5px; font-weight:700; cursor:pointer;">
+              <input type="checkbox" id="termLockCheckbox" checked onchange="toggleTermLock()" />
+              تفعيل القفل الإلزامي للسنوات السابقة
+            </label>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>الشاشة / الوحدة</th>
+                  <th>عرض</th>
+                  <th>إضافة</th>
+                  <th>تعديل</th>
+                  <th>حذف</th>
+                  <th>طباعة/تصدير</th>
+                  <th>اعتماد نهائي</th>
+                </tr>
+              </thead>
+              <tbody id="rbacMatrixBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- اليسار: ضوابط إسناد المعلمين (النصاب + البديل + منع التعارض) -->
+        <div class="card">
+          <div class="section-header">
+            <div class="section-title">📚 إسناد المعلمين للشعب والمواد (مع فحص التعارض والنصاب)</div>
+          </div>
+
+          <div class="form-group" style="margin-bottom:10px;">
+            <label>اختر المعلم</label>
+            <select id="assignTeacherSelect" class="ctrl" onchange="updateTeacherLoadUI()"></select>
+          </div>
+
+          <!-- مؤشر النصاب الأسبوعي -->
+          <div class="load-box">
+            <div style="display:flex; justify-content:space-between; font-size:13px; font-weight:800;">
+              <span>مؤشر النصاب الأسبوعي (Weekly Load)</span>
+              <span id="loadCounterText">18 / 24 حصة</span>
+            </div>
+            <div class="progress-bar">
+              <div id="loadProgressFill" class="progress-fill" style="width:75%; background:var(--primary);"></div>
+            </div>
+            <div id="loadWarningText" style="font-size:11.5px; color:var(--text-muted); margin-top:5px;">متاح لإسناد 6 حصص إضافية ضمن النصاب القانوني.</div>
+          </div>
+
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
+            <div class="form-group">
+              <label>المادة</label>
+              <select id="assignSubject" class="ctrl">
+                <option value="رياضيات">رياضيات (5 حصص)</option>
+                <option value="فيزياء">فيزياء (4 حصص)</option>
+                <option value="لغة عربية">لغة عربية (5 حصص)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>الشعبة</label>
+              <select id="assignSection" class="ctrl">
+                <option value="1/ث - أ">1/ث - أ</option>
+                <option value="2/ث - أ">2/ث - أ</option>
+                <option value="3/ث - ب">3/ث - ب</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
+            <div class="form-group">
+              <label>نوع الإسناد</label>
+              <select id="assignType" class="ctrl">
+                <option value="primary">معلم أساسي (Primary)</option>
+                <option value="substitute">معلم بديل / احتياط (Substitute)</option>
+              </select>
+            </div>
+            <div class="form-group" style="justify-content:flex-end;">
+              <label style="display:flex; align-items:center; gap:6px; cursor:pointer; padding-bottom:6px;">
+                <input type="checkbox" id="allowAssistantCheck" />
+                تفعيل وضع "معلم مساعد" (يسمح بالتعدد)
+              </label>
+            </div>
+          </div>
+
+          <button class="btn btn-primary" style="width:100%; margin-bottom:12px;" onclick="assignTeacherClass()">+ إسناد الشعبة مع فحص التعارض</button>
+
+          <div style="font-size:12.5px; font-weight:800; margin-bottom:6px;">الإسنادات الحالية النشطة:</div>
+          <div id="assignmentsList" style="display:flex; flex-direction:column; gap:6px;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 3: الرقابة وسجل التدقيق الجنائي (Forensic Audit Center)           -->
+    <!-- ===================================================================== -->
+    <section id="tab-audit" class="tab-panel">
+      <div class="card">
+        <div class="section-header">
+          <div class="section-title">🕵️ سجل التدقيق الجنائي المتقدم (Immutable Forensic Audit Log)</div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <input type="text" id="auditSearchInput" class="ctrl" placeholder="بحث برقم الطالب، اسم الموظف، أو السبب..." />
+            <select id="auditSeverityFilter" class="ctrl">
+              <option value="all">كل العمليات</option>
+              <option value="sensitive">🔴 العمليات الحساسة فقط</option>
+            </select>
+            <button class="btn btn-success" onclick="exportSealedPDF()">📄 تصدير PDF مختوم ومشفّر</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>العملية والموظف</th>
+                <th>المقارنة المباشرة (Before ➔ After)</th>
+                <th>سبب التعديل الإلزامي</th>
+                <th>البصمة الرقمية ووقت المزامنة</th>
+              </tr>
+            </thead>
+            <tbody id="forensicAuditBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ================= MODAL: ACTIVE SESSIONS ================= -->
+  <div class="modal-backdrop" id="sessionsModal">
+    <div class="modal-box">
+      <div class="section-header" style="margin-bottom:0;">
+        <div class="section-title" id="sessionsModalTitle">📱 الجلسات النشطة</div>
+        <button class="btn" onclick="closeModal('sessionsModal')">إغلاق</button>
+      </div>
+      <div id="sessionsModalBody" style="display:flex; flex-direction:column; gap:8px;"></div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: SOFT DEACTIVATION & HANDOVER ================= -->
+  <div class="modal-backdrop" id="handoverModal">
+    <div class="modal-box">
+      <div class="section-header" style="margin-bottom:0;">
+        <div class="section-title">❄️ تجميد الحساب وترحيل الشعب (Soft Deactivation)</div>
+        <button class="btn" onclick="closeModal('handoverModal')">إغلاق</button>
+      </div>
+      <p style="font-size:12.5px; color:var(--text-muted);" id="handoverDesc"></p>
+      <div class="form-group">
+        <label>ترحيل الشعب النشطة إلى المعلم البديل:</label>
+        <select id="handoverTargetTeacher" class="ctrl">
+          <option value="أ. ماجد الحربي">أ. ماجد الحربي (نصابه الحالي: 14/24)</option>
+          <option value="أ. طارق السبيعي">أ. طارق السبيعي (نصابه الحالي: 12/24)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>سبب التجميد الإلزامي (يُسجّل في التدقيق الجنائي):</label>
+        <input type="text" id="handoverReason" class="ctrl" placeholder="مثال: استقالة / نقل خارجي / إجازة طويلة..." />
+      </div>
+      <button class="btn btn-danger" onclick="confirmDeactivation()">تأكيد تجميد الحساب وترحيل الشعب</button>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: TEMPORARY DELEGATION ================= -->
+  <div class="modal-backdrop" id="delegationModal">
+    <div class="modal-box">
+      <div class="section-header" style="margin-bottom:0;">
+        <div class="section-title">⏱️ تفويض صلاحيات مؤقت (Temporary Delegation)</div>
+        <button class="btn" onclick="closeModal('delegationModal')">إغلاق</button>
+      </div>
+      <div class="form-group">
+        <label>الموظف المفوِّض (الغائب):</label>
+        <select id="delFrom" class="ctrl">
+          <option value="EMP-104">أ. خالد العتيبي (مشرف أكاديمي)</option>
+          <option value="EMP-112">أ. أحمد السالم (محاسب مالي)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>الموظف البديل:</label>
+        <select id="delTo" class="ctrl">
+          <option value="أ. فهد الدوسري">أ. فهد الدوسري</option>
+          <option value="أ. ماجد الحربي">أ. ماجد الحربي</option>
+        </select>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <div class="form-group"><label>من تاريخ</label><input type="date" id="delStart" class="ctrl" value="2026-12-17" /></div>
+        <div class="form-group"><label>إلى تاريخ (ينتهي تلقائياً)</label><input type="date" id="delEnd" class="ctrl" value="2026-12-24" /></div>
+      </div>
+      <button class="btn btn-primary" onclick="saveDelegation()">اعتماد التفويض المؤقت</button>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script>
+    // ================== MOCK DATA ==================
+    let staffUsers = [
+      {
+        id: 'EMP-104', name: 'أ. خالد العتيبي', specialty: 'إشراف أكاديمي', role: 'مشرف أكاديمي',
+        scope: 'فرع البنين • الثانوي', hrStatus: 'على رأس العمل', active: true, delegation: null,
+        sessions: [
+          { id: 'S1', device: 'Chrome • Windows 11', ip: '192.168.1.42', time: 'نشط الآن' },
+          { id: 'S2', device: 'Safari • iPhone 15', ip: '10.0.4.18', time: 'منذ 14 دقيقة' }
+        ]
+      },
+      {
+        id: 'EMP-112', name: 'أ. أحمد السالم', specialty: 'محاسبة مالية', role: 'محاسب مالي',
+        scope: 'كل الفروع • المالية', hrStatus: 'على رأس العمل', active: true, delegation: null,
+        sessions: [{ id: 'S3', device: 'Edge • Windows 11', ip: '192.168.1.19', time: 'نشط الآن' }]
+      },
+      {
+        id: 'EMP-129', name: 'أ. فهد الدوسري', specialty: 'رياضيات', role: 'معلم',
+        scope: 'الثانوي • 1/ث - أ، 2/ث - أ', hrStatus: 'على رأس العمل', active: true, delegation: null,
+        load: 18, maxLoad: 24,
+        sessions: [{ id: 'S4', device: 'Android App • Galaxy S24', ip: '172.16.0.9', time: 'نشط الآن' }]
+      },
+      {
+        id: 'EMP-140', name: 'أ. ناصر الزهراني', specialty: 'فيزياء', role: 'معلم',
+        scope: 'الثانوي • 2/ث - ب', hrStatus: 'مجاز', active: true, delegation: 'مفوّض إلى أ. ماجد حتى 2026-12-20',
+        load: 20, maxLoad: 24,
+        sessions: []
+      }
+    ];
+
+    let assignments = [
+      { teacherId: 'EMP-129', teacherName: 'أ. فهد الدوسري', subject: 'رياضيات', section: '1/ث - أ', hours: 5, type: 'primary' },
+      { teacherId: 'EMP-140', teacherName: 'أ. ناصر الزهراني', subject: 'فيزياء', section: '2/ث - أ', hours: 4, type: 'primary' }
+    ];
+
+    const rbacTemplates = {
+      teacher: [
+        { module: 'رصد الدرجات والاختبارات', perms: [1,1,1,0,1,0] },
+        { module: 'التحضير والغياب اليومي', perms: [1,1,1,0,0,0] },
+        { module: 'المالية والرسوم الدراسية', perms: [0,0,0,0,0,0] },
+        { module: 'ملفات الطلاب (شؤون طلاب)', perms: [1,0,0,0,0,0] }
+      ],
+      supervisor: [
+        { module: 'رصد الدرجات والاختبارات', perms: [1,0,1,0,1,1] },
+        { module: 'التحضير والغياب اليومي', perms: [1,1,1,0,1,1] },
+        { module: 'المالية والرسوم الدراسية', perms: [0,0,0,0,0,0] },
+        { module: 'ملفات الطلاب (شؤون طلاب)', perms: [1,1,1,0,1,0] }
+      ],
+      accountant: [
+        { module: 'رصد الدرجات والاختبارات', perms: [0,0,0,0,0,0] },
+        { module: 'التحضير والغياب اليومي', perms: [0,0,0,0,0,0] },
+        { module: 'المالية والرسوم الدراسية', perms: [1,1,1,0,1,1] },
+        { module: 'ملفات الطلاب (شؤون طلاب)', perms: [1,0,0,0,1,0] }
+      ]
+    };
+
+    let forensicLogs = [
+      {
+        sensitive: true,
+        action: 'تعديل درجة مرصودة مسبقاً (كيمياء)',
+        actor: 'أ. خالد العتيبي (EMP-104)',
+        target: 'الطالب: عمر الحربي (ST-2041)',
+        oldVal: '14 / 20', newVal: '19 / 20',
+        reason: 'إعادة تصحيح السؤال الثالث بعد مراجعة ورقة الاختبار بموافقة اللجنة',
+        device: 'Chrome / Win11',
+        deviceTime: '10:12 ص', serverTime: '10:12 ص', offline: false
+      },
+      {
+        sensitive: true,
+        action: 'تغيير حالة قيد طالب',
+        actor: 'أ. عبدالله المنصور (المدير العام)',
+        target: 'الطالب: ياسر القحطاني (ST-2110)',
+        oldVal: 'منقطع', newVal: 'منتظم',
+        reason: 'تقديم عذر طبي معتمد من المستشفى وسداد رسوم إعادة القيد',
+        device: 'Safari / MacOS',
+        deviceTime: '09:40 ص', serverTime: '09:58 ص', offline: true
+      },
+      {
+        sensitive: false,
+        action: 'إصدار سند قبض #8841',
+        actor: 'أ. أحمد السالم (EMP-112)',
+        target: 'الطالب: سارة العلي (ST-1984)',
+        oldVal: 'رصيد: 3,500', newVal: 'رصيد: 0 (مسدد)',
+        reason: 'سداد قسط الفصل الدراسي الثاني عبر الشبكة',
+        device: 'Edge / Win11',
+        deviceTime: '09:15 ص', serverTime: '09:15 ص', offline: false
+      },
+      {
+        sensitive: true,
+        action: 'تسجيل خروج عن بُعد (Force Logout)',
+        actor: 'أ. عبدالله المنصور (المدير العام)',
+        target: 'حساب: أ. ناصر الزهراني (EMP-140)',
+        oldVal: 'جلسة نشطة', newVal: 'تم إنهاء الجلسة',
+        reason: 'إبلاغ الموظف عن فقدان جهازه اللوحي',
+        device: 'Chrome / Win11',
+        deviceTime: '08:30 ص', serverTime: '08:30 ص', offline: false
+      }
+    ];
+
+    let handoverUserId = null;
+
+    // ================== TABS ==================
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(btn.dataset.tab).classList.add('active');
+      });
+    });
+
+    // ================== RENDER TAB 1: STAFF ==================
+    function renderStaffTable() {
+      const q = document.getElementById('staffSearch').value.trim().toLowerCase();
+      const filtered = staffUsers.filter(u => !q || u.name.toLowerCase().includes(q) || u.id.toLowerCase().includes(q));
+      const tbody = document.getElementById('staffTableBody');
+
+      tbody.innerHTML = filtered.map(u => `
+        <tr>
+          <td>
+            <strong>${u.name}</strong>
+            <div style="font-size:11.5px; color:var(--text-muted);">${u.id} • ${u.specialty}</div>
+          </td>
+          <td>
+            <span class="tag tag-primary">${u.role}</span>
+            <div style="font-size:11.5px; color:var(--text-muted); margin-top:3px;">${u.scope}</div>
+          </td>
+          <td>
+            <select class="ctrl" style="padding:4px 8px; font-size:12px;" onchange="changeHRStatus('${u.id}', this.value)">
+              <option value="على رأس العمل" ${u.hrStatus === 'على رأس العمل' ? 'selected' : ''}>🟢 على رأس العمل</option>
+              <option value="مجاز" ${u.hrStatus === 'مجاز' ? 'selected' : ''}>🟡 مجاز</option>
+              <option value="منتهي الخدمة" ${u.hrStatus === 'منتهي الخدمة' ? 'selected' : ''}>🔴 منتهي الخدمة</option>
+            </select>
+            ${!u.active ? `<div class="tag tag-danger" style="margin-top:4px;">حساب مجمد</div>` : ''}
+          </td>
+          <td>
+            <button class="btn" onclick="openSessionsModal('${u.id}')">📱 ${u.sessions.length} جلسة نشطة</button>
+          </td>
+          <td>
+            ${u.delegation ? `<span class="tag tag-purple">${u.delegation}</span>` : `<span style="font-size:12px; color:var(--text-muted);">لا يوجد</span>`}
+          </td>
+          <td>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button class="btn btn-warning" onclick="impersonateUser('${u.name}', '${u.role}')" ${!u.active ? 'disabled' : ''}>👁️ معاينة كـ</button>
+              ${u.active
+                ? `<button class="btn btn-danger" onclick="openHandoverModal('${u.id}')">❄️ تجميد وترحيل</button>`
+                : `<button class="btn btn-success" onclick="reactivateUser('${u.id}')">إعادة تفعيل</button>`
+              }
+            </div>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function changeHRStatus(userId, newStatus) {
+      const u = staffUsers.find(x => x.id === userId);
+      const oldStatus = u.hrStatus;
+      u.hrStatus = newStatus;
+      if (newStatus === 'منتهي الخدمة') {
+        u.active = false;
+        u.sessions = [];
+        addForensicLog(true, 'تجميد تلقائي بسبب انتهاء الخدمة (ربط HR)', u.name, oldStatus, 'منتهي الخدمة (حساب مجمد)', 'تحديث تلقائي من ملف شؤون الموظفين');
+        showToast(`تم إيقاف حساب ${u.name} وإنهاء جلساته تلقائياً لانتهاء الخدمة`);
+      } else {
+        addForensicLog(false, 'تحديث الحالة الوظيفية (HR)', u.name, oldStatus, newStatus, 'تحديث من إدارة الموارد البشرية');
+        showToast(`تم تحديث الحالة الوظيفية لـ ${u.name}`);
+      }
+      renderStaffTable();
+    }
+
+    function openSessionsModal(userId) {
+      const u = staffUsers.find(x => x.id === userId);
+      document.getElementById('sessionsModalTitle').textContent = `📱 الجلسات النشطة: ${u.name}`;
+      const body = document.getElementById('sessionsModalBody');
+      if (!u.sessions.length) {
+        body.innerHTML = `<div style="padding:14px; text-align:center; color:var(--text-muted); font-size:13px;">لا توجد أجهزة متصلة حالياً بهذا الحساب.</div>`;
+      } else {
+        body.innerHTML = u.sessions.map(s => `
+          <div style="display:flex; justify-content:space-between; align-items:center; padding:10px; border:1px solid var(--border); border-radius:10px; background:var(--surface-alt);">
+            <div>
+              <strong style="font-size:13px;">${s.device}</strong>
+              <div style="font-size:11.5px; color:var(--text-muted);">IP: ${s.ip} • ${s.time}</div>
+            </div>
+            <button class="btn btn-danger" onclick="forceLogout('${u.id}', '${s.id}')">تسجيل خروج عن بُعد</button>
+          </div>
+        `).join('');
+      }
+      document.getElementById('sessionsModal').classList.add('open');
+    }
+
+    function forceLogout(userId, sessionId) {
+      const u = staffUsers.find(x => x.id === userId);
+      u.sessions = u.sessions.filter(s => s.id !== sessionId);
+      addForensicLog(true, 'تسجيل خروج عن بُعد (Force Logout)', u.name, 'جلسة نشطة', 'تم قطع الاتصال', 'إجراء أمني فوري من مدير النظام');
+      showToast(`تم إنهاء الجلسة عن بُعد لحساب ${u.name}`);
+      openSessionsModal(userId);
+      renderStaffTable();
+    }
+
+    function openHandoverModal(userId) {
+      handoverUserId = userId;
+      const u = staffUsers.find(x => x.id === userId);
+      document.getElementById('handoverDesc').textContent = `سيتم تجميد حساب (${u.name}) مع الاحتفاظ بكافة سجلاته التاريخية وتوقيعاته السابقة على الدرجات، وترحيل شعبه النشطة للمعلم البديل.`;
+      document.getElementById('handoverReason').value = '';
+      document.getElementById('handoverModal').classList.add('open');
+    }
+
+    function confirmDeactivation() {
+      const reason = document.getElementById('handoverReason').value.trim();
+      if (!reason) { showToast('⚠️ يجب كتابة سبب التجميد الإلزامي للتدقيق'); return; }
+      const target = document.getElementById('handoverTargetTeacher').value;
+      const u = staffUsers.find(x => x.id === handoverUserId);
+      u.active = false;
+      u.sessions = [];
+      addForensicLog(true, 'تجميد حساب وترحيل شعب (Soft Deactivation)', u.name, 'حساب نشط', `مجمد (ترحيل إلى ${target})`, reason);
+      closeModal('handoverModal');
+      showToast(`تم تجميد حساب ${u.name} وترحيل شعبه إلى ${target}`);
+      renderStaffTable();
+    }
+
+    function reactivateUser(userId) {
+      const u = staffUsers.find(x => x.id === userId);
+      u.active = true;
+      u.hrStatus = 'على رأس العمل';
+      addForensicLog(false, 'إعادة تفعيل حساب', u.name, 'مجمد', 'نشط', 'عودة الموظف للعمل');
+      showToast(`تم إعادة تفعيل حساب ${u.name}`);
+      renderStaffTable();
+    }
+
+    function openDelegationModal() { document.getElementById('delegationModal').classList.add('open'); }
+    function saveDelegation() {
+      const fromId = document.getElementById('delFrom').value;
+      const toName = document.getElementById('delTo').value;
+      const end = document.getElementById('delEnd').value;
+      const u = staffUsers.find(x => x.id === fromId);
+      u.delegation = `مفوّض إلى ${toName} حتى ${end}`;
+      addForensicLog(true, 'إسناد تفويض صلاحيات مؤقت', `${u.name} ➔ ${toName}`, 'بدون تفويض', `مفوّض حتى ${end}`, 'تغطية فترة غياب الموظف الأساسي');
+      closeModal('delegationModal');
+      showToast(`تم تفعيل التفويض المؤقت حتى ${end}`);
+      renderStaffTable();
+    }
+
+    function impersonateUser(name, role) {
+      document.getElementById('impersonateText').textContent = `👁️ وضع المحاكاة (View As): أنت تعاين النظام الآن تماماً كما يراه (${name} - ${role}) للتحقق من عدم تسرب البيانات.`;
+      document.getElementById('impersonateBar').classList.add('active');
+      addForensicLog(true, 'بدء محاكاة صلاحيات مستخدم (Impersonate)', `${name} (${role})`, 'وضع المدير', 'معاينة صلاحيات', 'اختبار عزل البيانات والتحقق الأمني');
+      showToast(`تم تفعيل وضع المعاينة بصلاحيات ${name}`);
+    }
+    function exitImpersonation() {
+      document.getElementById('impersonateBar').classList.remove('active');
+      showToast('تم إنهاء المحاكاة والعودة لصلاحيات مدير النظام');
+    }
+
+    // ================== RENDER TAB 2: RBAC & TEACHER ASSIGNMENT ==================
+    function renderRBACMatrix() {
+      const role = document.getElementById('rbacRoleSelect').value;
+      const rows = rbacTemplates[role];
+      document.getElementById('rbacMatrixBody').innerHTML = rows.map((r, rIdx) => `
+        <tr>
+          <td><strong>${r.module}</strong></td>
+          ${r.perms.map((p, cIdx) => `
+            <td><input type="checkbox" ${p ? 'checked' : ''} onchange="togglePerm('${role}', ${rIdx}, ${cIdx}, this.checked)" /></td>
+          `).join('')}
+        </tr>
+      `).join('');
+    }
+
+    function togglePerm(role, rIdx, cIdx, val) {
+      const permNames = ['عرض', 'إضافة', 'تعديل', 'حذف', 'طباعة/تصدير', 'اعتماد نهائي'];
+      rbacTemplates[role][rIdx].perms[cIdx] = val ? 1 : 0;
+      const mod = rbacTemplates[role][rIdx].module;
+      addForensicLog(true, `تعديل مصفوفة الصلاحيات (${role})`, `${mod} - ${permNames[cIdx]}`, val ? 'ممنوع' : 'مسموح', val ? 'مسموح' : 'ممنوع', 'تحديث سياسة الصلاحيات');
+      showToast(`تم تحديث صلاحية (${permNames[cIdx]}) في ${mod}`);
+    }
+
+    function toggleTermLock() {
+      const locked = document.getElementById('termLockCheckbox').checked;
+      addForensicLog(true, 'تغيير قفل السنوات الدراسية السابقة', 'إعدادات النطاق الزمني', locked ? 'مفتوح' : 'مغلق', locked ? 'مغلق افتراضياً' : 'مفتوح استثنائياً', 'تعديل ضابط النطاق الزمني');
+      showToast(locked ? '🔒 تم قفل السنوات المنتهية ضد التعديل' : '⚠️ تم فتح التعديل الاستثنائي على السنوات السابقة');
+    }
+
+    function populateTeachersSelect() {
+      const teachers = staffUsers.filter(u => u.role === 'معلم');
+      document.getElementById('assignTeacherSelect').innerHTML = teachers.map(t => `<option value="${t.id}">${t.name} (${t.specialty})</option>`).join('');
+      updateTeacherLoadUI();
+    }
+
+    function updateTeacherLoadUI() {
+      const tId = document.getElementById('assignTeacherSelect').value;
+      const t = staffUsers.find(x => x.id === tId);
+      if (!t) return;
+      const pct = Math.min(100, Math.round((t.load / t.maxLoad) * 100));
+      document.getElementById('loadCounterText').textContent = `${t.load} / ${t.maxLoad} حصة`;
+      const fill = document.getElementById('loadProgressFill');
+      fill.style.width = `${pct}%`;
+      fill.style.background = t.load >= t.maxLoad ? 'var(--danger)' : (t.load >= 20 ? 'var(--warning)' : 'var(--primary)');
+      document.getElementById('loadWarningText').textContent = t.load >= t.maxLoad
+        ? '⚠️ تحذير: وصل المعلم للحد الأقصى من النصاب القانوني!'
+        : `متاح لإسناد ${t.maxLoad - t.load} حصص إضافية ضمن النصاب القانوني.`;
+    }
+
+    function assignTeacherClass() {
+      const tId = document.getElementById('assignTeacherSelect').value;
+      const t = staffUsers.find(x => x.id === tId);
+      const subject = document.getElementById('assignSubject').value;
+      const section = document.getElementById('assignSection').value;
+      const type = document.getElementById('assignType').value;
+      const allowAssistant = document.getElementById('allowAssistantCheck').checked;
+      const hours = subject === 'فيزياء' ? 4 : 5;
+
+      // فحص التعارض التلقائي
+      const conflict = assignments.find(a => a.subject === subject && a.section === section && a.type === 'primary');
+      if (conflict && type === 'primary' && !allowAssistant) {
+        showToast(`⛔ تعارض: مادة (${subject}) لشعبة (${section}) مسندة بالفعل للمعلم الأساسي ${conflict.teacherName}! فعّل "معلم مساعد" أو اختر "بديل".`);
+        return;
+      }
+
+      if (t.load + hours > t.maxLoad) {
+        showToast(`⚠️ تنبيه نصاب: إسناد ${hours} حصص سيتجاوز النصاب القانوني (${t.load + hours}/${t.maxLoad})!`);
+      }
+
+      t.load += hours;
+      assignments.unshift({ teacherId: t.id, teacherName: t.name, subject, section, hours, type: allowAssistant ? 'assistant' : type });
+      addForensicLog(false, 'إسناد مادة وشعبة لمعلم', `${t.name} ➔ ${subject} (${section})`, `نصاب: ${t.load - hours}`, `نصاب: ${t.load}`, `نوع الإسناد: ${type}`);
+      showToast(`✅ تم إسناد ${subject} (${section}) إلى ${t.name}`);
+      updateTeacherLoadUI();
+      renderAssignmentsList();
+    }
+
+    function renderAssignmentsList() {
+      document.getElementById('assignmentsList').innerHTML = assignments.map(a => `
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border:1px solid var(--border); border-radius:9px; background:var(--surface-alt); font-size:12.5px;">
+          <div><strong>${a.teacherName}</strong> • ${a.subject} (${a.section})</div>
+          <span class="tag ${a.type === 'primary' ? 'tag-primary' : 'tag-purple'}">${a.type === 'primary' ? 'أساسي' : (a.type === 'substitute' ? 'بديل/احتياط' : 'معلم مساعد')} • ${a.hours} حصص</span>
+        </div>
+      `).join('');
+    }
+
+    // ================== RENDER TAB 3: FORENSIC AUDIT ==================
+    function renderForensicAudit() {
+      const q = document.getElementById('auditSearchInput').value.trim().toLowerCase();
+      const sev = document.getElementById('auditSeverityFilter').value;
+      const filtered = forensicLogs.filter(l => {
+        if (sev === 'sensitive' && !l.sensitive) return false;
+        if (!q) return true;
+        return (l.action + l.actor + l.target + l.reason).toLowerCase().includes(q);
+      });
+
+      document.getElementById('auditCountBadge').textContent = forensicLogs.length;
+      document.getElementById('forensicAuditBody').innerHTML = filtered.map(l => `
+        <tr class="${l.sensitive ? 'row-sensitive' : ''}">
+          <td>
+            <div style="font-weight:800;">${l.sensitive ? '🔴 ' : '🟢 '}${l.action}</div>
+            <div style="font-size:12px; color:var(--text-muted);">بواسطة: ${l.actor} • المستهدف: <strong>${l.target}</strong></div>
+          </td>
+          <td>
+            <div class="diff-box">
+              <span class="diff-old">${l.oldVal}</span>
+              <span>➔</span>
+              <span class="diff-new">${l.newVal}</span>
+            </div>
+          </td>
+          <td style="max-width:260px; font-size:12.5px;">${l.reason}</td>
+          <td style="font-size:11.5px; color:var(--text-muted);">
+            <div>💻 ${l.device}</div>
+            <div>🕒 الجهاز: ${l.deviceTime} | السيرفر: ${l.serverTime}</div>
+            <div>${l.offline ? '<span class="tag tag-warning">⚠️ تم التنفيذ أوفلاين (مزامنة لاحقة)</span>' : '<span class="tag tag-success">متصل مباشر</span>'}</div>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function addForensicLog(sensitive, action, target, oldVal, newVal, reason) {
+      const now = new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' });
+      forensicLogs.unshift({
+        sensitive, action, actor: 'أ. عبدالله المنصور (المدير العام)', target,
+        oldVal, newVal, reason, device: 'Chrome / Win11',
+        deviceTime: now, serverTime: now, offline: false
+      });
+      renderForensicAudit();
+    }
+
+    function exportSealedPDF() {
+      showToast('📄 جاري توليد ملف PDF مختوم رقمياً (SHA-256) ومشفّر للجهات الرقابية...');
+    }
+
+    // ================== HELPERS ==================
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+    function showToast(msg) {
+      const el = document.createElement('div');
+      el.className = 'toast';
+      el.textContent = msg;
+      document.getElementById('toastContainer').appendChild(el);
+      setTimeout(() => el.remove(), 3600);
+    }
+
+    document.getElementById('staffSearch').addEventListener('input', renderStaffTable);
+    document.getElementById('rbacRoleSelect').addEventListener('change', renderRBACMatrix);
+    document.getElementById('auditSearchInput').addEventListener('input', renderForensicAudit);
+    document.getElementById('auditSeverityFilter').addEventListener('change', renderForensicAudit);
+    document.getElementById('themeToggle').addEventListener('click', () => {
+      document.body.classList.toggle('dark');
+      document.getElementById('themeToggle').textContent = document.body.classList.contains('dark') ? '☀️' : '🌙';
+    });
+
+    // Init
+    renderStaffTable();
+    renderRBACMatrix();
+    populateTeachersSelect();
+    renderAssignmentsList();
+    renderForensicAudit();
+  </script>
+</body>
+</html>

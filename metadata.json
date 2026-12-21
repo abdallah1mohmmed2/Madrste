@@ -1,0 +1,6 @@
+{
+  "name": "منظومة الإدارة المدرسية الموحدة",
+  "description": "منصة مدرسية موحدة تجمع القيادة وشؤون الطلاب والحضور والدرجات والكنترول والمالية والكتب والأرشيف والتقارير والحوكمة.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

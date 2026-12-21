@@ -1,0 +1,69 @@
+{
+  "version": "1.0.0",
+  "documentName": "شهادة تقييم التلميذ في أعمال السنة والاختبارات المدرسية لمرحلة التعليم الأساسي (الصفوف 1 - 8)",
+  "paper": {
+    "size": "A4",
+    "orientation": "portrait",
+    "widthMm": 210,
+    "heightMm": 297
+  },
+  "globalOffset": {
+    "x": 0,
+    "y": 0
+  },
+  "innerFields": [
+    { "key": "governorate", "label": "بمحافظة", "top": 36.2, "left": 151.0, "width": 32.0, "fontSize": 10, "align": "center", "bold": true },
+    { "key": "academicYear", "label": "العام الدراسي (الترويسة)", "top": 58.6, "left": 87.5, "width": 29.0, "fontSize": 9.5, "align": "center", "bold": true },
+    { "key": "school", "label": "المدرسة", "top": 62.6, "left": 145.0, "width": 38.0, "fontSize": 9.5, "align": "right", "bold": true },
+    { "key": "district", "label": "المديرية", "top": 62.6, "left": 88.5, "width": 37.5, "fontSize": 9.5, "align": "right", "bold": true },
+    { "key": "grade", "label": "الصف", "top": 67.8, "left": 145.0, "width": 40.0, "fontSize": 9.5, "align": "right", "bold": true },
+    { "key": "department", "label": "القسم", "top": 67.8, "left": 89.5, "width": 37.5, "fontSize": 9.5, "align": "right", "bold": true },
+
+    { "key": "fullName", "label": "اسم التلميذ رباعياً", "top": 76.8, "left": 102.0, "width": 74.0, "fontSize": 10.5, "align": "right", "bold": true },
+    { "key": "gender", "label": "الجنس", "top": 83.2, "left": 161.2, "width": 16.0, "fontSize": 9.5, "align": "center", "bold": true },
+    { "key": "nationality", "label": "الجنسية", "top": 83.2, "left": 115.8, "width": 22.0, "fontSize": 9.5, "align": "center", "bold": true },
+    { "key": "dob", "label": "تاريخ الميلاد", "top": 89.8, "left": 160.3, "width": 17.5, "fontSize": 8.0, "align": "center", "bold": true },
+    { "key": "religion", "label": "الديانة", "top": 89.6, "left": 115.8, "width": 22.0, "fontSize": 9.5, "align": "center", "bold": true },
+    { "key": "birthPlace", "label": "محل الميلاد", "top": 96.1, "left": 161.0, "width": 16.4, "fontSize": 9.5, "align": "center", "bold": true },
+    { "key": "section", "label": "الشعبة", "top": 96.1, "left": 115.8, "width": 22.0, "fontSize": 10, "align": "center", "bold": true },
+    { "key": "schoolNo", "label": "الرقم المدرسي", "top": 102.6, "left": 139.5, "width": 37.0, "fontSize": 10, "align": "center", "bold": true },
+    { "key": "academicNo", "label": "الرقم الأكاديمي", "top": 102.6, "left": 57.5, "width": 35.0, "fontSize": 10, "align": "center", "bold": true },
+
+    { "key": "totalNumber", "label": "مجموع الدرجات رقماً (من 700)", "top": 216.6, "left": 154.0, "width": 13.0, "fontSize": 11, "align": "center", "bold": true },
+    { "key": "totalWords", "label": "مجموع الدرجات كتابةً", "top": 216.6, "left": 103.8, "width": 48.8, "fontSize": 9.5, "align": "center", "bold": true },
+    { "key": "result", "label": "النتيجة", "top": 223.2, "left": 138.2, "width": 39.0, "fontSize": 10.5, "align": "center", "bold": true },
+    { "key": "percentage", "label": "النسبة المئوية %", "top": 223.2, "left": 77.2, "width": 39.0, "fontSize": 10.5, "align": "center", "bold": true },
+    { "key": "gradeWord", "label": "التقدير", "top": 229.6, "left": 138.2, "width": 39.0, "fontSize": 10.5, "align": "center", "bold": true },
+    { "key": "rank", "label": "الترتيب", "top": 229.6, "left": 77.2, "width": 39.0, "fontSize": 10.5, "align": "center", "bold": true },
+    { "key": "dateOfIssue", "label": "تاريخ الإصدار", "top": 235.8, "left": 159.5, "width": 21.5, "fontSize": 8.0, "align": "center", "bold": true }
+  ],
+  "gradeTable": {
+    "baseTop": 136.0,
+    "rowHeight": 6.18,
+    "fontSize": 10,
+    "columns": [
+      { "key": "f1_m20", "label": "ف1 - محصلة (20)", "left": 149.8, "width": 17.8 },
+      { "key": "f1_e30", "label": "ف1 - اختبار (30)", "left": 131.0, "width": 17.8 },
+      { "key": "f1_t50", "label": "ف1 - إجمالي (50)", "left": 112.0, "width": 18.0 },
+      { "key": "f2_m20", "label": "ف2 - محصلة (20)", "left": 92.6, "width": 17.0 },
+      { "key": "f2_e30", "label": "ف2 - اختبار (30)", "left": 73.7, "width": 18.0 },
+      { "key": "f2_t50", "label": "ف2 - إجمالي (50)", "left": 54.8, "width": 18.0 },
+      { "key": "grand_100", "label": "الإجمالي الكلي (100)", "left": 36.0, "width": 18.0 }
+    ],
+    "subjects": [
+      { "key": "quran", "name": "القرآن الكريم", "excluded": false },
+      { "key": "islamic", "name": "التربية الإسلامية", "excluded": false },
+      { "key": "arabic", "name": "اللغة العربية", "excluded": false },
+      { "key": "english", "name": "اللغة الإنجليزية", "excluded": false },
+      { "key": "math", "name": "الرياضيات", "excluded": false },
+      { "key": "science", "name": "العلوم", "excluded": false },
+      { "key": "social", "name": "الاجتماعيات", "excluded": false },
+      { "key": "behavior", "name": "السلوك", "excluded": true }
+    ]
+  },
+  "coverFields": [
+    { "key": "coverAcademicYear", "label": "الغلاف - العام الدراسي", "top": 92.2, "left": 104.8, "width": 58.6, "fontSize": 11.5, "align": "center", "bold": true },
+    { "key": "coverStudentName", "label": "الغلاف - اسم التلميذ", "top": 98.4, "left": 104.8, "width": 58.6, "fontSize": 11.5, "align": "center", "bold": true },
+    { "key": "coverGrade", "label": "الغلاف - الصف", "top": 104.6, "left": 104.8, "width": 58.6, "fontSize": 11.5, "align": "center", "bold": true }
+  ]
+}

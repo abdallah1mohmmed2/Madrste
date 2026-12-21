@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مخزون وعُهد الكتب المدرسية | TextbooksDistributionView</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --primary: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --warning: #d97706;
+      --warning-soft: #fffbeb;
+      --success: #059669;
+      --success-soft: #ecfdf5;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.08);
+      --radius: 14px;
+    }
+
+    body.dark {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-alt: #1e293b;
+      --border: #1f2937;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-soft: rgba(59, 130, 246, 0.14);
+      --danger: #f87171;
+      --danger-soft: rgba(239, 68, 68, 0.14);
+      --warning: #fbbf24;
+      --warning-soft: rgba(245, 158, 11, 0.14);
+      --success: #34d399;
+      --success-soft: rgba(16, 185, 129, 0.14);
+      --purple: #a78bfa;
+      --purple-soft: rgba(139, 92, 246, 0.14);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding-bottom: 70px;
+      transition: background 0.2s, color 0.2s;
+    }
+
+    /* ================= TOPBAR ================= */
+    .topbar {
+      position: sticky; top: 0; z-index: 50;
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 10px 20px; display: flex; flex-wrap: wrap;
+      align-items: center; justify-content: space-between; gap: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+    .brand-group { display: flex; align-items: center; gap: 12px; }
+    .logo-badge {
+      width: 40px; height: 40px; border-radius: 11px;
+      background: linear-gradient(135deg, #1d4ed8, #4f46e5);
+      color: #fff; display: grid; place-items: center;
+      font-weight: 800; font-size: 18px; flex-shrink: 0;
+    }
+    .brand-title h1 { font-size: 15px; font-weight: 800; line-height: 1.2; }
+    .brand-title span { font-size: 12px; color: var(--text-muted); }
+
+    .nav-links {
+      display: flex; flex-wrap: wrap; background: var(--surface-alt);
+      border: 1px solid var(--border); padding: 4px; border-radius: 11px; gap: 4px;
+    }
+    .nav-link {
+      font-family: inherit; font-size: 12px; font-weight: 700;
+      padding: 6px 10px; border-radius: 8px; border: none;
+      background: transparent; color: var(--text-muted); cursor: pointer;
+    }
+    .nav-link.active { background: var(--surface); color: var(--primary); box-shadow: var(--shadow-sm); }
+
+    .topbar-right { display: flex; align-items: center; gap: 8px; }
+    .icon-btn {
+      background: var(--surface-alt); border: 1px solid var(--border);
+      color: var(--text); width: 34px; height: 34px; border-radius: 9px;
+      cursor: pointer; display: grid; place-items: center; font-size: 15px;
+    }
+
+    /* ================= LAYOUT ================= */
+    .container {
+      max-width: 1460px; margin: 0 auto; padding: 18px 20px;
+      display: flex; flex-direction: column; gap: 16px;
+    }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow-sm);
+    }
+
+    /* ================= KPI STRIP ================= */
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    @media (max-width: 1024px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 600px) { .kpi-grid { grid-template-columns: 1fr; } }
+
+    .kpi-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .kpi-label { font-size: 12px; font-weight: 700; color: var(--text-muted); display: flex; justify-content: space-between; }
+    .kpi-val { font-size: 22px; font-weight: 800; }
+
+    /* ================= FILTER PILLS & TOOLBAR ================= */
+    .pills-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .pill-btn {
+      font-family: inherit; font-size: 12.5px; font-weight: 700;
+      padding: 7px 13px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); cursor: pointer;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .pill-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+    .toolbar {
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px; margin-bottom: 12px;
+    }
+    .toolbar-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    input.ctrl, select.ctrl {
+      font-family: inherit; font-size: 13px; font-weight: 600;
+      background: var(--surface-alt); color: var(--text);
+      border: 1px solid var(--border); border-radius: 9px;
+      padding: 7px 11px; outline: none;
+    }
+    .btn {
+      font-family: inherit; font-size: 12px; font-weight: 700;
+      padding: 6px 11px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); cursor: pointer;
+      display: inline-flex; align-items: center; gap: 5px; transition: all 0.15s;
+    }
+    .btn:hover { background: var(--surface-alt); border-color: var(--primary); }
+    .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn-success { background: var(--success); color: #fff; border-color: var(--success); }
+    .btn-warning { background: var(--warning-soft); color: var(--warning); border-color: rgba(217,119,6,0.35); }
+    .btn-danger  { background: var(--danger-soft); color: var(--danger); border-color: rgba(220,38,38,0.35); }
+
+    .tag {
+      font-size: 11px; font-weight: 700; padding: 2px 7px;
+      border-radius: 6px; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px;
+    }
+    .tag-danger { background: var(--danger-soft); color: var(--danger); }
+    .tag-warning { background: var(--warning-soft); color: var(--warning); }
+    .tag-success { background: var(--success-soft); color: var(--success); }
+    .tag-primary { background: var(--primary-soft); color: var(--primary); }
+    .tag-purple { background: var(--purple-soft); color: var(--purple); }
+
+    /* ================= MATRIX TABLE ================= */
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td {
+      text-align: center; padding: 9px 7px;
+      border-bottom: 1px solid var(--border); border-left: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    th { background: var(--surface-alt); color: var(--text); font-weight: 800; }
+    th.student-col, td.student-col { text-align: right; min-width: 220px; }
+
+    .stock-pill {
+      display: block; font-size: 10.5px; font-weight: 700; margin-top: 4px;
+      padding: 2px 6px; border-radius: 6px; background: var(--surface); border: 1px solid var(--border);
+    }
+    .stock-low { background: var(--danger-soft); color: var(--danger); border-color: rgba(220,38,38,0.3); }
+
+    /* Matrix Cell Codes */
+    .book-cell {
+      width: 38px; height: 36px; border-radius: 9px; border: 1px solid var(--border);
+      font-family: inherit; font-size: 13px; font-weight: 800;
+      cursor: pointer; display: inline-grid; place-items: center; transition: transform 0.12s;
+    }
+    .book-cell:hover { transform: scale(1.1); border-color: var(--primary); }
+    .st-new      { background: var(--primary-soft); color: var(--primary); border-color: rgba(29,78,216,0.3); }
+    .st-used     { background: var(--success-soft); color: var(--success); border-color: rgba(5,150,105,0.3); }
+    .st-backorder{ background: var(--warning-soft); color: var(--warning); border-color: rgba(217,119,6,0.35); }
+    .st-returned { background: #dcfce7; color: #166534; border-color: #86efac; }
+    .st-damaged  { background: var(--danger-soft); color: var(--danger); border-color: rgba(220,38,38,0.4); }
+    .st-none     { background: var(--surface-alt); color: var(--text-muted); }
+
+    /* ================= FLOATING BATCH BAR ================= */
+    .bulk-bar {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%) translateY(120px);
+      background: #0f172a; color: #fff; padding: 10px 18px; border-radius: 14px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.3); display: flex; flex-wrap: wrap;
+      align-items: center; gap: 10px; z-index: 90; transition: transform 0.25s ease-out;
+    }
+    .bulk-bar.visible { transform: translateX(-50%) translateY(0); }
+
+    /* ================= MODALS ================= */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(3px); display: none; align-items: center;
+      justify-content: center; z-index: 100; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: 100%; max-width: 520px; background: var(--surface);
+      border: 1px solid var(--border); border-radius: 16px; padding: 18px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.25); display: flex; flex-direction: column; gap: 12px;
+    }
+    .action-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .alert-box { padding: 10px 12px; border-radius: 10px; font-size: 12.5px; font-weight: 700; }
+    .alert-danger { background: var(--danger-soft); color: var(--danger); }
+    .alert-warning { background: var(--warning-soft); color: var(--warning); }
+
+    .toast-container {
+      position: fixed; bottom: 20px; left: 20px; z-index: 120;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .toast {
+      background: #0f172a; color: #fff; padding: 10px 16px;
+      border-radius: 10px; font-size: 13px; font-weight: 600; box-shadow: var(--shadow-md);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ================= TOPBAR (LINKED WITH ALL SCREENS) ================= -->
+  <header class="topbar">
+    <div class="brand-group">
+      <div class="logo-badge">📚</div>
+      <div class="brand-title">
+        <h1>مخزون وعُهد الكتب المدرسية</h1>
+        <span>TextbooksDistributionView • ربط مباشر بالمخزن المركزي وإخلاء الطرف المالي</span>
+      </div>
+    </div>
+
+    <nav class="nav-links">
+      <button class="nav-link" onclick="showToast('الانتقال إلى مركز القيادة')">📊 القيادة</button>
+      <button class="nav-link" onclick="showToast('الانتقال إلى الحوكمة')">🛡️ الحوكمة</button>
+      <button class="nav-link" onclick="showToast('الانتقال إلى سجل الطلاب')">🎓 الطلاب</button>
+      <button class="nav-link" onclick="showToast('الانتقال إلى الأرشيف')">🗂️ الأرشيف</button>
+      <button class="nav-link" onclick="showToast('الانتقال إلى الحضور')">✅ الحضور</button>
+      <button class="nav-link active">📚 الكتب والمخزون</button>
+    </nav>
+
+    <div class="topbar-right">
+      <select class="ctrl" id="termFilter" onchange="showToast('تم تحديث باقة الكتب المقررة للفصل المختار')">
+        <option>باقة: الفصل الثاني (2026-2027)</option>
+        <option>باقة: الفصل الأول</option>
+        <option>الكتب السنوية</option>
+      </select>
+      <button id="themeToggle" class="icon-btn" title="تبديل الوضع الليلي">🌙</button>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- ================= 1. KPI STRIP & DEMAND VS SUPPLY ================= -->
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label"><span>نسبة تغطية الكتب للشعبة</span><span class="tag tag-primary">الباقة المقررة</span></div>
+        <div class="kpi-val" id="kpiCoverage">0%</div>
+        <div style="font-size:11.5px; color:var(--text-muted);">مقارنة الاحتياج الفعلي بالمخزون</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>كتب بانتظار الصرف (Backorder)</span><span class="tag tag-warning">عجز مخزني</span></div>
+        <div class="kpi-val" style="color:var(--warning);" id="kpiBackorder">0</div>
+        <div style="font-size:11.5px; color:var(--text-muted);">مطلوب توريدها من مكتب التربية</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>عُهد غير مرجعة / غرامات تلف</span><span class="tag tag-danger">إخلاء طرف</span></div>
+        <div class="kpi-val" style="color:var(--danger);" id="kpiFines">0 ر.س</div>
+        <div style="font-size:11.5px; color:var(--text-muted);">تُرحّل تلقائياً على حساب الطالب</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>المسترجع الصالح للتدوير</span><span class="tag tag-success">Reusable Stock</span></div>
+        <div class="kpi-val" style="color:var(--success);" id="kpiReusable">0 نسخة</div>
+        <div style="font-size:11.5px; color:var(--text-muted);">جاهز للتوزيع في العام القادم</div>
+      </div>
+    </section>
+
+    <!-- ================= 2. ACTIONABLE FOLLOW-UP LISTS ================= -->
+    <section class="pills-bar" id="smartFilterPills">
+      <button class="pill-btn active" onclick="setSmartFilter('all', this)">📋 كل طلاب الشعبة</button>
+      <button class="pill-btn" onclick="setSmartFilter('backorder', this)">⏳ قائمة النواقص (بانتظار التوريد)</button>
+      <button class="pill-btn" onclick="setSmartFilter('overdue', this)">🔴 المتأخرون عن الإرجاع / عليهم غرامة</button>
+      <button class="pill-btn" onclick="setSmartFilter('lifecycle', this)">⚠️ تنبيهات المنقول / الوافد</button>
+    </section>
+
+    <!-- ================= 3. MATRIX TABLE CARD ================= -->
+    <section class="card">
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <select class="ctrl"><option>الشعبة: 2/ث - أ (باقة الثاني الثانوي)</option></select>
+          <input type="text" id="searchInput" class="ctrl" placeholder="🔍 بحث باسم الطالب..." oninput="renderMatrix()" />
+        </div>
+        <div class="toolbar-group">
+          <button class="btn btn-primary" onclick="showToast('🖨️ تم طباعة كشف استلام موحد للشعبة لتوقيع الطلاب')">🖨️ كشف استلام الشعبة</button>
+          <button class="btn btn-warning" onclick="showToast('📦 تم إرسال طلب توريد عاجل بالعجز المخزني (مادة الفيزياء) لمكتب التربية')">📦 طلب توريد عجز</button>
+        </div>
+      </div>
+
+      <!-- دليل الرموز -->
+      <div style="display:flex; flex-wrap:wrap; gap:12px; font-size:12px; font-weight:700; margin-bottom:12px; padding:8px 12px; background:var(--surface-alt); border-radius:10px; border:1px solid var(--border);">
+        <span>🟦 ج: مُسلّم (جديد)</span>
+        <span>🟩 م: مُسلّم (مستخدم)</span>
+        <span>⏳ ن: ناقص (بانتظار التوريد)</span>
+        <span>✅ ر: مُرجع سليم (أُضيف للتدوير)</span>
+        <span>⚠️ ت: تالف / مفقود (عليه غرامة)</span>
+        <span>⬜ —: غير مُسلّم بعد</span>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead id="matrixHead"></thead>
+          <tbody id="matrixBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ================= FLOATING BATCH CLASS DELIVERY BAR ================= -->
+  <div class="bulk-bar" id="bulkBar">
+    <strong id="bulkCount">تم تحديد 0 طلاب</strong>
+    <select id="batchSubjectSelect" class="ctrl" style="background:#1e293b; color:#fff; border-color:#334155;"></select>
+    <button class="btn btn-primary" onclick="executeBatchDelivery()">📦 صرف المادة المحددة جماعياً (جديد)</button>
+    <button class="btn" style="background:transparent; color:#fff;" onclick="clearSelection()">✕ إلغاء</button>
+  </div>
+
+  <!-- ================= MODAL 1: BOOK CELL ACTION (DELIVER / RETURN / REPLACE) ================= -->
+  <div class="modal-backdrop" id="cellModal">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="font-size:15px;" id="cellModalTitle">📚 إدارة عهدة كتاب</h3>
+        <button class="btn" onclick="closeModal('cellModal')">إغلاق</button>
+      </div>
+      <div id="cellModalMeta" style="font-size:12.5px; color:var(--text-muted); font-weight:700;"></div>
+
+      <div style="font-size:12px; font-weight:800; color:var(--primary);">1. حركات الصرف والتسليم (تخصم من المخزن تلقائياً):</div>
+      <div class="action-grid">
+        <button class="btn btn-primary" onclick="applyCellAction('new')">🟦 تسليم نسخة جديدة</button>
+        <button class="btn btn-success" onclick="applyCellAction('used')">🟩 تسليم نسخة مستخدمة</button>
+        <button class="btn btn-warning" onclick="applyCellAction('backorder')">⏳ وضع في قائمة الانتظار (ن)</button>
+        <button class="btn" onclick="applyCellAction('replace')">🔄 استبدال تالف مصنعياً</button>
+      </div>
+
+      <div style="font-size:12px; font-weight:800; color:var(--danger); margin-top:4px;">2. حركات الإرجاع نهاية العام وحوكمة التلف:</div>
+      <div class="action-grid">
+        <button class="btn" style="border-color:var(--success); color:var(--success);" onclick="applyCellAction('returned')">✅ إرجاع سليم (للتدوير)</button>
+        <button class="btn btn-danger" onclick="applyCellAction('damaged')">⚠️ تالف / مفقود (+ غرامة 35 ر.س)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 2: CUSTODY RECEIPT / CLEARANCE ================= -->
+  <div class="modal-backdrop" id="receiptModal">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="font-size:15px;">📜 إيصال استلام عهدة / إخلاء طرف الكتب</h3>
+        <button class="btn" onclick="closeModal('receiptModal')">إغلاق</button>
+      </div>
+      <div id="receiptBody" style="font-size:13px; background:var(--surface-alt); padding:14px; border-radius:12px; border:1px solid var(--border);"></div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-success" style="flex:1;" onclick="closeModal('receiptModal'); showToast('💬 تم إرسال تفاصيل عهدة الكتب وحالتها لولي الأمر عبر الواتساب')">💬 إرسال لولي الأمر</button>
+        <button class="btn btn-primary" onclick="closeModal('receiptModal'); showToast('🖨️ جاري طباعة إيصال العهدة وإخلاء الطرف')">🖨️ طباعة الإيصال</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script>
+    // ================== WAREHOUSE STOCK & SUBJECTS (GRADE BUNDLE) ==================
+    const subjects = [
+      { key: 'math',    name: 'الرياضيات',  newStock: 45, usedStock: 12, price: 35 },
+      { key: 'physics', name: 'الفيزياء',   newStock: 0,  usedStock: 1,  price: 40 }, // عجز مخزني متعمد للاختبار
+      { key: 'chem',    name: 'الكيمياء',   newStock: 28, usedStock: 8,  price: 35 },
+      { key: 'arabic',  name: 'اللغة العربية', newStock: 34, usedStock: 15, price: 30 },
+      { key: 'english', name: 'الإنجليزي',  newStock: 19, usedStock: 6,  price: 35 }
+    ];
+
+    // ================== STUDENTS & CUSTODY MATRIX ==================
+    let students = [
+      {
+        id: 'ST-2041', name: 'عمر طارق الحربي', lifecycle: 'منتظم',
+        books: { math: 'new', physics: 'backorder', chem: 'used', arabic: 'new', english: 'none' }
+      },
+      {
+        id: 'ST-2110', name: 'ياسر علي القحطاني', lifecycle: 'منتظم',
+        books: { math: 'returned', physics: 'damaged', chem: 'returned', arabic: 'new', english: 'used' }
+      },
+      {
+        id: 'ST-2205', name: 'أحمد طارق الحربي', lifecycle: 'وافد',
+        note: 'استلم (الرياضيات والعربية) من مدرسته السابقة',
+        books: { math: 'returned', physics: 'backorder', chem: 'none', arabic: 'returned', english: 'none' }
+      },
+      {
+        id: 'ST-1890', name: 'خالد سعد الدوسري', lifecycle: 'منقول',
+        note: 'مطلوب استرداد 3 كتب قبل اعتماد النقل!',
+        books: { math: 'new', physics: 'none', chem: 'used', arabic: 'new', english: 'none' }
+      }
+    ];
+
+    let activeFilter = 'all';
+    let selectedIds = new Set();
+    let activeCell = { studentId: null, subKey: null };
+
+    const codeMap = {
+      new:       { txt: 'ج', cls: 'st-new',       label: 'مُسلّم (جديد)' },
+      used:      { txt: 'م', cls: 'st-used',      label: 'مُسلّم (مستخدم)' },
+      backorder: { txt: 'ن', cls: 'st-backorder', label: 'ناقص (بانتظار التوريد)' },
+      returned:  { txt: 'ر', cls: 'st-returned',  label: 'تم الإرجاع بحالة سليمة' },
+      damaged:   { txt: 'ت', cls: 'st-damaged',   label: 'تالف / مفقود (عليه غرامة)' },
+      none:      { txt: '—', cls: 'st-none',      label: 'غير مُسلّم بعد' }
+    };
+
+    // ================== RENDER ==================
+    function renderMatrix() {
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+
+      // KPIs calculation
+      let totalCells = 0, coveredCells = 0, backorderCount = 0, totalFines = 0, reusableCount = 0;
+      subjects.forEach(sub => reusableCount += sub.usedStock);
+
+      students.forEach(s => {
+        subjects.forEach(sub => {
+          totalCells++;
+          const st = s.books[sub.key];
+          if (['new', 'used', 'returned'].includes(st)) coveredCells++;
+          if (st === 'backorder') backorderCount++;
+          if (st === 'damaged') totalFines += sub.price;
+        });
+      });
+
+      document.getElementById('kpiCoverage').textContent = `${Math.round((coveredCells / totalCells) * 100)}%`;
+      document.getElementById('kpiBackorder').textContent = `${backorderCount} كتاب`;
+      document.getElementById('kpiFines').textContent = `${totalFines} ر.س`;
+      document.getElementById('kpiReusable').textContent = `${reusableCount} نسخة`;
+
+      // Header with Live Stock Counters
+      let headHtml = `<tr>
+        <th style="width:36px;"><input type="checkbox" onchange="toggleSelectAll(this.checked)" /></th>
+        <th class="student-col">الطالب وحالة القيد</th>`;
+      subjects.forEach(sub => {
+        const isLow = (sub.newStock + sub.usedStock) < 3;
+        headHtml += `<th>
+          <div>${sub.name}</div>
+          <span class="stock-pill ${isLow ? 'stock-low' : ''}">
+            ${isLow ? '⚠️ عجز: ' : ''}جديد: ${sub.newStock} | مستخدم: ${sub.usedStock}
+          </span>
+        </th>`;
+      });
+      headHtml += `<th>إجراءات سريعة</th></tr>`;
+      document.getElementById('matrixHead').innerHTML = headHtml;
+
+      // Filter students
+      const filtered = students.filter(s => {
+        if (q && !s.name.toLowerCase().includes(q)) return false;
+        if (activeFilter === 'backorder') return Object.values(s.books).includes('backorder');
+        if (activeFilter === 'overdue') return Object.values(s.books).includes('damaged') || s.lifecycle === 'منقول';
+        if (activeFilter === 'lifecycle') return s.lifecycle !== 'منتظم';
+        return true;
+      });
+
+      // Body
+      document.getElementById('matrixBody').innerHTML = filtered.map(s => {
+        const hasFine = Object.values(s.books).includes('damaged');
+        const lcTag = s.lifecycle === 'منقول' ? `<span class="tag tag-danger">⚠️ منقول - استرداد عهدة</span>`
+                    : (s.lifecycle === 'وافد' ? `<span class="tag tag-purple">وافد</span>` : '');
+
+        const cells = subjects.map(sub => {
+          const st = s.books[sub.key] || 'none';
+          const cfg = codeMap[st];
+          return `<td><button class="book-cell ${cfg.cls}" title="${sub.name}: ${cfg.label} (انقر للإدارة)" onclick="openCellModal('${s.id}', '${sub.key}')">${cfg.txt}</button></td>`;
+        }).join('');
+
+        return `
+          <tr>
+            <td><input type="checkbox" ${selectedIds.has(s.id) ? 'checked' : ''} onchange="toggleRow('${s.id}', this.checked)" /></td>
+            <td class="student-col">
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <strong>${s.name}</strong>
+                ${lcTag}
+                ${hasFine ? `<span class="tag tag-danger">⛔ إخلاء طرف معلق</span>` : ''}
+              </div>
+              ${s.note ? `<div style="font-size:11px; color:var(--warning); font-weight:700;">${s.note}</div>` : `<div style="font-size:11px; color:var(--text-muted);">${s.id}</div>`}
+            </td>
+            ${cells}
+            <td>
+              <div style="display:flex; gap:5px; justify-content:center; flex-wrap:wrap;">
+                <button class="btn btn-primary" onclick="deliverFullBundle('${s.id}')">⚡ تسليم الباقة</button>
+                <button class="btn" onclick="openReceiptModal('${s.id}')">📜 إيصال</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      // Populate batch subject dropdown
+      document.getElementById('batchSubjectSelect').innerHTML = subjects.map(s => `<option value="${s.key}">${s.name} (متوفر: ${s.newStock})</option>`).join('');
+    }
+
+    // ================== CELL ACTIONS & LIVE STOCK SYNC ==================
+    function openCellModal(studentId, subKey) {
+      activeCell = { studentId, subKey };
+      const s = students.find(x => x.id === studentId);
+      const sub = subjects.find(x => x.key === subKey);
+      document.getElementById('cellModalTitle').textContent = `📚 كتاب: ${sub.name}`;
+      document.getElementById('cellModalMeta').textContent = `الطالب: ${s.name} • الرصيد المتوفر في المخزن (جديد: ${sub.newStock} | مستخدم: ${sub.usedStock})`;
+      document.getElementById('cellModal').classList.add('open');
+    }
+
+    function applyCellAction(action) {
+      const s = students.find(x => x.id === activeCell.studentId);
+      const sub = subjects.find(x => x.key === activeCell.subKey);
+
+      if (action === 'new') {
+        if (sub.newStock <= 0) {
+          s.books[sub.key] = 'backorder';
+          showToast(`⚠️ نفد الرصيد الجديد لمادة (${sub.name})! تم وضع الكتاب في قائمة الانتظار (ن)`);
+        } else {
+          sub.newStock--;
+          s.books[sub.key] = 'new';
+          showToast(`🟦 تم تسليم نسخة جديدة من (${sub.name}) وخصمها من المخزن`);
+        }
+      } else if (action === 'used') {
+        if (sub.usedStock <= 0) {
+          showToast(`⚠️ لا تتوفر نسخ مستخدمة من (${sub.name}) حالياً`);
+          return;
+        }
+        sub.usedStock--;
+        s.books[sub.key] = 'used';
+        showToast(`🟩 تم تسليم نسخة مستخدمة من (${sub.name}) وخصمها من المخزن`);
+      } else if (action === 'backorder') {
+        s.books[sub.key] = 'backorder';
+        showToast(`⏳ تم إدراج (${sub.name}) في قائمة النواقص بانتظار التوريد`);
+      } else if (action === 'replace') {
+        if (sub.newStock <= 0) { showToast('⚠️ لا توجد نسخة بديلة في المخزن حالياً'); return; }
+        sub.newStock--;
+        s.books[sub.key] = 'new';
+        showToast(`🔄 تم استبدال النسخة التالفة مصنعياً من (${sub.name}) دون احتسابها ككتابين على الطالب`);
+      } else if (action === 'returned') {
+        sub.usedStock++;
+        s.books[sub.key] = 'returned';
+        showToast(`✅ تم إرجاع (${sub.name}) بحالة سليمة وإضافته تلقائياً لرصيد التدوير (المستخدم)`);
+      } else if (action === 'damaged') {
+        s.books[sub.key] = 'damaged';
+        showToast(`⚠️ تم تسجيل (${sub.name}) تالف/مفقود وترحيل غرامة (${sub.price} ر.س) على حساب الطالب وتعليق إخلاء الطرف`);
+      }
+
+      closeModal('cellModal');
+      renderMatrix();
+    }
+
+    // ================== DELIVER FULL BUNDLE ==================
+    function deliverFullBundle(studentId) {
+      const s = students.find(x => x.id === studentId);
+      let delivered = 0, backordered = 0;
+      subjects.forEach(sub => {
+        if (s.books[sub.key] === 'none' || s.books[sub.key] === 'backorder') {
+          if (sub.newStock > 0) {
+            sub.newStock--;
+            s.books[sub.key] = 'new';
+            delivered++;
+          } else if (sub.usedStock > 0) {
+            sub.usedStock--;
+            s.books[sub.key] = 'used';
+            delivered++;
+          } else {
+            s.books[sub.key] = 'backorder';
+            backordered++;
+          }
+        }
+      });
+      showToast(`⚡ تم تسليم ${delivered} كتاب من الباقة لـ (${s.name})${backordered ? ` ووضع ${backordered} في قائمة الانتظار لنفاد المخزون` : ''}`);
+      renderMatrix();
+    }
+
+    // ================== BATCH CLASS DELIVERY ==================
+    function toggleRow(id, checked) {
+      if (checked) selectedIds.add(id); else selectedIds.delete(id);
+      updateBulkBar();
+    }
+    function toggleSelectAll(checked) {
+      if (checked) students.forEach(s => selectedIds.add(s.id)); else selectedIds.clear();
+      renderMatrix(); updateBulkBar();
+    }
+    function clearSelection() { selectedIds.clear(); renderMatrix(); updateBulkBar(); }
+    function updateBulkBar() {
+      document.getElementById('bulkCount').textContent = `تم تحديد ${selectedIds.size} طلاب`;
+      document.getElementById('bulkBar').classList.toggle('visible', selectedIds.size > 0);
+    }
+    function executeBatchDelivery() {
+      const subKey = document.getElementById('batchSubjectSelect').value;
+      const sub = subjects.find(x => x.key === subKey);
+      let count = 0;
+      selectedIds.forEach(id => {
+        const s = students.find(x => x.id === id);
+        if (sub.newStock > 0) { sub.newStock--; s.books[subKey] = 'new'; count++; }
+        else { s.books[subKey] = 'backorder'; }
+      });
+      showToast(`📦 تم صرف كتاب (${sub.name}) جماعياً لـ ${count} طلاب وتحديث رصيد المخزن`);
+      clearSelection();
+    }
+
+    // ================== RECEIPT & CLEARANCE MODAL ==================
+    function openReceiptModal(studentId) {
+      const s = students.find(x => x.id === studentId);
+      let fine = 0;
+      const listHtml = subjects.map(sub => {
+        const st = s.books[sub.key];
+        if (st === 'damaged') fine += sub.price;
+        return `<li><strong>${sub.name}:</strong> ${codeMap[st].label}</li>`;
+      }).join('');
+
+      document.getElementById('receiptBody').innerHTML = `
+        <div style="font-weight:800; margin-bottom:6px;">الطالب: ${s.name} (${s.id})</div>
+        <ul style="margin-right:18px; margin-bottom:10px;">${listHtml}</ul>
+        <div class="alert-box ${fine > 0 ? 'alert-danger' : 'alert-warning'}" style="background:${fine > 0 ? 'var(--danger-soft)' : 'var(--success-soft)'}; color:${fine > 0 ? 'var(--danger)' : 'var(--success)'};">
+          ${fine > 0 ? `⛔ إخلاء طرف الكتب معلق: توجد غرامة تلف/ضياع بقيمة (${fine} ر.س) تمنع طباعة الشهادة النهائية.` : '✅ إخلاء طرف الكتب سليم ولا توجد غرامات مالية.'}
+        </div>
+      `;
+      document.getElementById('receiptModal').classList.add('open');
+    }
+
+    function setSmartFilter(filter, btn) {
+      activeFilter = filter;
+      document.querySelectorAll('#smartFilterPills .pill-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderMatrix();
+    }
+
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+    function showToast(msg) {
+      const el = document.createElement('div');
+      el.className = 'toast';
+      el.textContent = msg;
+      document.getElementById('toastContainer').appendChild(el);
+      setTimeout(() => el.remove(), 3500);
+    }
+
+    document.getElementById('themeToggle').addEventListener('click', () => {
+      document.body.classList.toggle('dark');
+      document.getElementById('themeToggle').textContent = document.body.classList.contains('dark') ? '☀️' : '🌙';
+    });
+
+    renderMatrix();
+  </script>
+</body>
+</html>

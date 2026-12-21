@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>الحضور والانضباط اليومي | DailyAttendanceView</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --primary: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --warning: #d97706;
+      --warning-soft: #fffbeb;
+      --success: #059669;
+      --success-soft: #ecfdf5;
+      --info: #0284c7;
+      --info-soft: #f0f9ff;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.08);
+      --radius: 14px;
+    }
+
+    body.dark {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-alt: #1e293b;
+      --border: #1f2937;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-soft: rgba(59, 130, 246, 0.14);
+      --danger: #f87171;
+      --danger-soft: rgba(239, 68, 68, 0.14);
+      --warning: #fbbf24;
+      --warning-soft: rgba(245, 158, 11, 0.14);
+      --success: #34d399;
+      --success-soft: rgba(16, 185, 129, 0.14);
+      --info: #38bdf8;
+      --info-soft: rgba(56, 189, 248, 0.14);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding-bottom: 40px;
+      transition: background 0.2s, color 0.2s;
+    }
+
+    /* ================= TOPBAR ================= */
+    .topbar {
+      position: sticky; top: 0; z-index: 50;
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 10px 20px; display: flex; flex-wrap: wrap;
+      align-items: center; justify-content: space-between; gap: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+    .brand-group { display: flex; align-items: center; gap: 12px; }
+    .logo-badge {
+      width: 40px; height: 40px; border-radius: 11px;
+      background: linear-gradient(135deg, #1d4ed8, #4f46e5);
+      color: #fff; display: grid; place-items: center;
+      font-weight: 800; font-size: 18px; flex-shrink: 0;
+    }
+    .brand-title h1 { font-size: 15px; font-weight: 800; line-height: 1.2; }
+    .brand-title span { font-size: 12px; color: var(--text-muted); }
+
+    .nav-links {
+      display: flex; flex-wrap: wrap; background: var(--surface-alt);
+      border: 1px solid var(--border); padding: 4px; border-radius: 11px; gap: 4px;
+    }
+    .nav-link {
+      font-family: inherit; font-size: 12.5px; font-weight: 700;
+      padding: 6px 11px; border-radius: 8px; border: none;
+      background: transparent; color: var(--text-muted); cursor: pointer;
+    }
+    .nav-link.active { background: var(--surface); color: var(--primary); box-shadow: var(--shadow-sm); }
+
+    .topbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .icon-btn {
+      background: var(--surface-alt); border: 1px solid var(--border);
+      color: var(--text); width: 34px; height: 34px; border-radius: 9px;
+      cursor: pointer; display: grid; place-items: center; font-size: 15px;
+    }
+
+    /* ================= LAYOUT ================= */
+    .container {
+      max-width: 1460px; margin: 0 auto; padding: 18px 20px;
+      display: flex; flex-direction: column; gap: 16px;
+    }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow-sm);
+    }
+
+    /* ================= ESCALATION ALERTS STRIP ================= */
+    .escalation-strip {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;
+    }
+    @media (max-width: 960px) { .escalation-strip { grid-template-columns: 1fr; } }
+
+    .esc-card {
+      border-radius: 12px; padding: 12px 14px; border: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 6px; background: var(--surface);
+    }
+    .esc-yellow { border-right: 4px solid var(--warning); background: var(--warning-soft); }
+    .esc-orange { border-right: 4px solid #ea580c; background: rgba(234, 88, 12, 0.08); }
+    .esc-red    { border-right: 4px solid var(--danger); background: var(--danger-soft); }
+
+    /* ================= CONTROLS & BUTTONS ================= */
+    .toolbar {
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px; margin-bottom: 12px;
+    }
+    .toolbar-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    input.ctrl, select.ctrl, textarea.ctrl {
+      font-family: inherit; font-size: 13px; font-weight: 600;
+      background: var(--surface-alt); color: var(--text);
+      border: 1px solid var(--border); border-radius: 9px;
+      padding: 7px 11px; outline: none;
+    }
+    .btn {
+      font-family: inherit; font-size: 12px; font-weight: 700;
+      padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); cursor: pointer;
+      display: inline-flex; align-items: center; gap: 5px; transition: all 0.15s;
+    }
+    .btn:hover { background: var(--surface-alt); border-color: var(--primary); }
+    .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn-success { background: var(--success); color: #fff; border-color: var(--success); }
+    .btn-warning { background: var(--warning-soft); color: var(--warning); border-color: rgba(217,119,6,0.35); }
+    .btn-danger  { background: var(--danger-soft); color: var(--danger); border-color: rgba(220,38,38,0.35); }
+
+    .mode-switch {
+      display: inline-flex; background: var(--surface-alt);
+      border: 1px solid var(--border); border-radius: 10px; padding: 3px;
+    }
+    .mode-btn {
+      font-family: inherit; font-size: 12.5px; font-weight: 700;
+      padding: 6px 12px; border: none; border-radius: 8px;
+      background: transparent; color: var(--text-muted); cursor: pointer;
+    }
+    .mode-btn.active { background: var(--primary); color: #fff; }
+
+    .tag {
+      font-size: 11px; font-weight: 700; padding: 2px 8px;
+      border-radius: 6px; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;
+    }
+    .tag-danger { background: var(--danger-soft); color: var(--danger); }
+    .tag-warning { background: var(--warning-soft); color: var(--warning); }
+    .tag-success { background: var(--success-soft); color: var(--success); }
+    .tag-primary { background: var(--primary-soft); color: var(--primary); }
+    .tag-info { background: var(--info-soft); color: var(--info); }
+
+    /* ================= QUICK TODAY MODE (TOUCH-FRIENDLY) ================= */
+    .quick-list { display: flex; flex-direction: column; gap: 10px; }
+    .quick-row {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 12px; padding: 12px 14px; border: 1px solid var(--border);
+      border-radius: 12px; background: var(--surface-alt);
+    }
+    .status-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .st-pill {
+      font-family: inherit; font-size: 12.5px; font-weight: 800;
+      padding: 6px 12px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text-muted); cursor: pointer;
+    }
+    .st-pill.active-P { background: var(--success); color: #fff; border-color: var(--success); }
+    .st-pill.active-A { background: var(--danger); color: #fff; border-color: var(--danger); }
+    .st-pill.active-E { background: var(--info); color: #fff; border-color: var(--info); }
+    .st-pill.active-L { background: var(--warning); color: #fff; border-color: var(--warning); }
+
+    /* ================= MONTHLY MATRIX (1 - 31) ================= */
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td {
+      text-align: center; padding: 6px 4px;
+      border-bottom: 1px solid var(--border); border-left: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    th { background: var(--surface-alt); color: var(--text-muted); font-weight: 800; }
+    .sticky-col {
+      position: sticky; right: 0; z-index: 5;
+      background: var(--surface); text-align: right; min-width: 195px; padding: 8px 10px;
+      box-shadow: -2px 0 6px rgba(0,0,0,0.04);
+    }
+    th.sticky-col { background: var(--surface-alt); z-index: 6; }
+
+    .col-today { background: var(--primary-soft) !important; border-left: 2px solid var(--primary); border-right: 2px solid var(--primary); }
+    .col-holiday { background: var(--surface-alt); color: var(--text-muted); opacity: 0.65; }
+
+    .att-cell {
+      width: 28px; height: 28px; border-radius: 7px; border: 1px solid transparent;
+      font-family: inherit; font-size: 12px; font-weight: 800;
+      cursor: pointer; display: inline-grid; place-items: center; transition: transform 0.1s;
+    }
+    .att-cell:hover:not(:disabled) { transform: scale(1.12); border-color: var(--text); }
+    .att-P { background: var(--success-soft); color: var(--success); }
+    .att-A { background: var(--danger-soft); color: var(--danger); }
+    .att-E { background: var(--info-soft); color: var(--info); }
+    .att-L { background: var(--warning-soft); color: var(--warning); }
+    .att-locked { background: var(--border); color: var(--text-muted); cursor: not-allowed; opacity: 0.55; }
+
+    tfoot td { background: var(--surface-alt); font-weight: 800; font-size: 11px; }
+
+    /* ================= MODALS ================= */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(3px); display: none; align-items: center;
+      justify-content: center; z-index: 100; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: 100%; max-width: 520px; background: var(--surface);
+      border: 1px solid var(--border); border-radius: 16px; padding: 18px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.25); display: flex; flex-direction: column; gap: 12px;
+    }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .form-group { display: flex; flex-direction: column; gap: 4px; }
+    .form-group label { font-size: 12px; font-weight: 700; color: var(--text-muted); }
+
+    .gate-pass-box {
+      border: 2px dashed var(--warning); border-radius: 12px; padding: 14px;
+      background: var(--warning-soft); font-size: 13px;
+    }
+
+    .toast-container {
+      position: fixed; bottom: 20px; left: 20px; z-index: 120;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .toast {
+      background: #0f172a; color: #fff; padding: 10px 16px;
+      border-radius: 10px; font-size: 13px; font-weight: 600; box-shadow: var(--shadow-md);
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+  <!-- ================= TOPBAR (LINKED WITH ALL SCREENS) ================= -->
+  <header class="topbar">
+    <div class="brand-group">
+      <div class="logo-badge">✅</div>
+      <div class="brand-title">
+        <h1>الحضور والانضباط اليومي</h1>
+        <span>DailyAttendanceView • ديسمبر 2026 • اليوم: الأربعاء 16</span>
+      </div>
+    </div>
+
+    <nav class="nav-links">
+      <button class="nav-link" onclick="showToast('الانتقال إلى مركز القيادة')">📊 القيادة</button>
+      <button class="nav-link" onclick="showToast('الانتقال إلى الحوكمة والتدقيق')">🛡️ الحوكمة</button>
+      <button class="nav-link" onclick="showToast('الانتقال إلى سجل الطلاب')">🎓 الطلاب</button>
+      <button class="nav-link" onclick="showToast('الانتقال إلى الأرشيف')">🗂️ الأرشيف</button>
+      <button class="nav-link active">✅ الحضور والانضباط</button>
+    </nav>
+
+    <div class="topbar-right">
+      <select id="roleSelect" class="ctrl" title="تغيير الصلاحية لاختبار قفل الـ 48 ساعة">
+        <option value="teacher">👨‍🏫 صلاحية: معلم (قفل بعد 48 ساعة)</option>
+        <option value="supervisor">🛡️ صلاحية: مشرف/مدير (تعديل استثنائي)</option>
+      </select>
+      <button id="themeToggle" class="icon-btn" title="تبديل الوضع الليلي">🌙</button>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- ================= 1. RULE-BASED ESCALATION LADDER ================= -->
+    <section class="escalation-strip" id="escalationStrip"></section>
+
+    <!-- ================= 2. MAIN ATTENDANCE CARD ================= -->
+    <section class="card">
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <select class="ctrl" id="sectionSelect">
+            <option>الشعبة: 2/ث - أ (بنين)</option>
+            <option>الشعبة: 1/ث - أ (بنين)</option>
+          </select>
+
+          <!-- إقرار اكتمال الرصد للشعبة -->
+          <span class="tag tag-warning" id="rollCallStatusBadge">⏳ الشعبة لم تُعتمد بعد لليوم (16 ديسمبر)</span>
+
+          <div class="mode-switch">
+            <button class="mode-btn active" id="btnModeQuick" onclick="switchMode('quick')">📱 رصد سريع لليوم (16)</button>
+            <button class="mode-btn" id="btnModeMonthly" onclick="switchMode('monthly')">📅 الكشف الشهري (1 - 31)</button>
+          </div>
+        </div>
+
+        <div class="toolbar-group">
+          <button class="btn btn-success" onclick="markAllPresentToday()">✓ تحضير الكل كحاضر (اليوم)</button>
+          <button class="btn btn-primary" onclick="submitRollCall()">🔒 اعتماد إقرار اكتمال الرصد</button>
+          <button class="btn btn-warning" onclick="openGatePassModal()">🚪 إذن خروج مبكر للبوابة</button>
+        </div>
+      </div>
+
+      <!-- دليل الرموز -->
+      <div style="display:flex; flex-wrap:wrap; gap:12px; font-size:12px; font-weight:700; margin-bottom:12px; padding:8px 12px; background:var(--surface-alt); border-radius:10px; border:1px solid var(--border);">
+        <span>🟢 ح: حاضر</span>
+        <span>🔴 غ: غائب بدون عذر</span>
+        <span>🔵 ع: غائب بعذر (تقرير طبي)</span>
+        <span>🟡 ذ: إذن خروج / متأخر (3 تأخرات = إنذار)</span>
+        <span>⚪ مقفل: عطلة (جمعة/سبت) أو قبل التحاق الوافد</span>
+        <span style="color:var(--primary);">📝 يوم 14 ديسمبر: يوم اختبار شهري (مزامنة مع الدرجات)</span>
+      </div>
+
+      <!-- النمط 1: الرصد السريع لليوم (Quick Today Mode) -->
+      <div id="quickModeContainer" class="quick-list"></div>
+
+      <!-- النمط 2: الكشف الشهري التفاعلي (1 إلى 31) -->
+      <div id="monthlyModeContainer" class="table-wrap hidden">
+        <table>
+          <thead id="monthlyThead"></thead>
+          <tbody id="monthlyTbody"></tbody>
+          <tfoot id="monthlyTfoot"></tfoot>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ================= MODAL 1: EARLY LEAVE GATE PASS ================= -->
+  <div class="modal-backdrop" id="gatePassModal">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="font-size:15px;">🚪 إصدار إذن خروج مبكر (تصريح بوابة)</h3>
+        <button class="btn" onclick="closeModal('gatePassModal')">إغلاق</button>
+      </div>
+      <div class="form-group">
+        <label>الطالب</label>
+        <select id="gpStudent" class="ctrl"></select>
+      </div>
+      <div class="form-grid">
+        <div class="form-group"><label>ساعة الخروج</label><input type="time" id="gpTime" class="ctrl" value="10:30" /></div>
+        <div class="form-group"><label>اسم المستلم (ولي الأمر)</label><input type="text" id="gpReceiver" class="ctrl" value="طارق الحربي (الأب)" /></div>
+      </div>
+      <div class="form-group">
+        <label>سبب الخروج المبكر</label>
+        <input type="text" id="gpReason" class="ctrl" placeholder="موعد طبي / ظرف عائلي طارئ..." value="موعد طبي بمستشفى التخصصي" />
+      </div>
+      <div class="gate-pass-box">
+        <strong>معاينة تصريح البوابة:</strong> يُسمح للطالب بالخروج برفقة ولي أمره المذكور أعلاه بعد توقيع الوكيل، ويُسجّل في كشف اليوم كـ (🟡 ذ).
+      </div>
+      <button class="btn btn-primary" onclick="confirmGatePass()">اعتماد وطباعة تصريح البوابة</button>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 2: RETROACTIVE EDIT / MEDICAL EXCUSE ================= -->
+  <div class="modal-backdrop" id="excuseModal">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="font-size:15px;">📎 تعديل غياب سابق / إرفاق عذر طبي</h3>
+        <button class="btn" onclick="closeModal('excuseModal')">إغلاق</button>
+      </div>
+      <div id="excuseModalInfo" style="font-size:13px; font-weight:700;"></div>
+      <div class="form-group">
+        <label>الحالة الجديدة</label>
+        <select id="exNewStatus" class="ctrl">
+          <option value="E">🔵 غائب بعذر (تقرير طبي / رسمي)</option>
+          <option value="P">🟢 حاضر (تصحيح خطأ رصد)</option>
+          <option value="A">🔴 غائب بدون عذر</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>سبب التعديل الإلزامي (يُسجّل في Audit Log)</label>
+        <input type="text" id="exReason" class="ctrl" placeholder="مثال: إرفاق تقرير طبي معتمد من المركز الصحي..." />
+      </div>
+      <button class="btn" onclick="showToast('📎 تم إرفاق صورة التقرير الطبي (medical_report.pdf)')">📎 إرفاق صورة التقرير الطبي</button>
+      <button class="btn btn-primary" onclick="saveRetroactiveEdit()">اعتماد التعديل وتسجيله في التدقيق</button>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script>
+    // ديسمبر 2026: اليوم الحالي = 16 (الأربعاء)
+    // أيام العطل (الجمعة والسبت): 4, 5, 11, 12, 18, 19, 25, 26
+    const TODAY = 16;
+    const EXAM_DAY = 14;
+    const HOLIDAYS = new Set([4, 5, 11, 12, 18, 19, 25, 26]);
+    const DAYS_IN_MONTH = 22; // نعرض 1 إلى 22 لوضوح العرض مع إمكانية التمديد لـ 31
+
+    let rollCallSubmitted = false;
+    let currentMode = 'quick';
+    let retroEditTarget = { studentId: null, day: null };
+
+    // بيانات الطلاب (مع عزل المستبعد تلقائياً)
+    let students = [
+      {
+        id: 'ST-2041', name: 'عمر طارق الحربي', enrolledDay: 1, excludedDay: null,
+        records: { 1:'P',2:'P',3:'P', 6:'P',7:'A',8:'A',9:'A',10:'P', 13:'P',14:'A',15:'A',16:'A' },
+        notes: { 14: 'غائب في يوم اختبار الكيمياء!' }
+      },
+      {
+        id: 'ST-2110', name: 'ياسر علي القحطاني', enrolledDay: 1, excludedDay: null,
+        records: { 1:'P',2:'L',3:'P', 6:'L',7:'P',8:'P',9:'P',10:'L', 13:'P',14:'P',15:'P',16:'P' },
+        notes: { 2:'تأخر صباحي 15د', 6:'تأخر صباحي 10د', 10:'تأخر صباحي 20د (3 تأخرات = إنذار)' }
+      },
+      {
+        id: 'ST-2205', name: 'أحمد طارق الحربي (وافد)', enrolledDay: 8, excludedDay: null,
+        records: { 8:'P',9:'P',10:'P', 13:'P',14:'E',15:'P',16:'P' },
+        notes: { 14:'عذر طبي مرفق' }
+      },
+      {
+        id: 'ST-1990', name: 'سالم محمد العتيبي', enrolledDay: 1, excludedDay: null,
+        records: { 1:'A',2:'A',3:'A', 6:'A',7:'A',8:'P',9:'P',10:'P', 13:'P',14:'P',15:'P',16:'P' },
+        notes: {}
+      },
+      {
+        id: 'ST-1755', name: 'ماجد فهد العنزي (مستبعد من يوم 10)', enrolledDay: 1, excludedDay: 10,
+        records: { 1:'P',2:'A',3:'P', 6:'A',7:'A',8:'A',9:'A' },
+        notes: {}
+      }
+    ];
+
+    const statusLabel = { P: 'ح', A: 'غ', E: 'ع', L: 'ذ' };
+    const cycleOrder = ['P', 'A', 'E', 'L'];
+
+    // ================== ANALYTICS & ESCALATION ENGINE ==================
+    function calcStudentStats(s) {
+      let P = 0, A = 0, E = 0, L = 0, maxConsecA = 0, curConsecA = 0, validDays = 0;
+      for (let d = 1; d <= TODAY; d++) {
+        if (HOLIDAYS.has(d)) continue;
+        if (d < s.enrolledDay || (s.excludedDay && d >= s.excludedDay)) continue;
+        validDays++;
+        const st = s.records[d] || 'P';
+        if (st === 'P') { P++; curConsecA = 0; }
+        else if (st === 'A') { A++; curConsecA++; maxConsecA = Math.max(maxConsecA, curConsecA); }
+        else if (st === 'E') { E++; curConsecA = 0; }
+        else if (st === 'L') { L++; curConsecA = 0; }
+      }
+      const pct = validDays ? Math.round(((P + L) / validDays) * 100) : 100;
+      const behaviorScore = Math.max(0, 100 - (A * 3) - Math.floor(L / 3) * 2);
+      const examAbsent = s.records[EXAM_DAY] === 'A';
+      return { P, A, E, L, maxConsecA, pct, behaviorScore, examAbsent };
+    }
+
+    function renderEscalations() {
+      let consec3 = [], consec5 = [], lateWarn = [];
+      students.forEach(s => {
+        if (s.excludedDay) return;
+        const st = calcStudentStats(s);
+        if (st.maxConsecA >= 5 || st.A >= 8) consec5.push(s.name);
+        else if (st.maxConsecA >= 3) consec3.push(s.name);
+        if (st.L >= 3) lateWarn.push(`${s.name} (${st.L} تأخرات)`);
+      });
+
+      document.getElementById('escalationStrip').innerHTML = `
+        <div class="esc-card esc-yellow">
+          <div style="font-size:13px; font-weight:800; color:var(--warning);">🟡 مستوى 1: غياب 3 أيام متصلة بدون عذر</div>
+          <div style="font-size:12px;">${consec3.length ? consec3.join('، ') : 'لا توجد حالات حالياً'}</div>
+          ${consec3.length ? `<button class="btn btn-warning" style="align-self:flex-start;" onclick="showToast('💬 تم تجهيز وإرسال رسالة استفسار واتساب لولي أمر ${consec3[0]}')">💬 استفسار واتساب فوري</button>` : ''}
+        </div>
+        <div class="esc-card esc-orange">
+          <div style="font-size:13px; font-weight:800; color:#ea580c;">🟠 مستوى 2: إنذار أول بالانقطاع (5 أيام متصلة)</div>
+          <div style="font-size:12px;">${consec5.length ? consec5.join('، ') : 'لا توجد حالات حالياً'}</div>
+          ${consec5.length ? `<button class="btn" style="align-self:flex-start;" onclick="showToast('🖨️ تم توليد (إنذار أول بالانقطاع) للطباعة والتوقيع')">🖨️ طباعة إنذار أول</button>` : ''}
+        </div>
+        <div class="esc-card esc-red">
+          <div style="font-size:13px; font-weight:800; color:var(--danger);">🔴 تنبيهات التأخر ومزامنة الاختبارات</div>
+          <div style="font-size:12px;">تأخرات متكررة: <strong>${lateWarn.join('، ') || 'لا يوجد'}</strong> • غائب يوم اختبار (14/12): <strong>عمر الحربي</strong></div>
+          <button class="btn btn-danger" style="align-self:flex-start;" onclick="showToast('📝 تم إرسال إشارة (غائب في تاريخ الاختبار) تلقائياً لشاشة رصد الدرجات')">📝 مزامنة مع شاشة الدرجات</button>
+        </div>
+      `;
+    }
+
+    // ================== RENDER QUICK TODAY MODE ==================
+    function renderQuickMode() {
+      const wrap = document.getElementById('quickModeContainer');
+      const activeToday = students.filter(s => !s.excludedDay || TODAY < s.excludedDay);
+
+      wrap.innerHTML = activeToday.map(s => {
+        const cur = s.records[TODAY] || 'P';
+        const st = calcStudentStats(s);
+        return `
+          <div class="quick-row">
+            <div>
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <strong style="font-size:14px;">${s.name}</strong>
+                <span class="tag tag-primary">المواظبة: ${st.pct}%</span>
+                <span class="tag ${st.behaviorScore < 90 ? 'tag-danger' : 'tag-success'}">السلوك: ${st.behaviorScore}/100</span>
+                ${st.examAbsent ? `<span class="tag tag-danger">⚠️ غاب يوم اختبار (14/12)</span>` : ''}
+              </div>
+              <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">
+                إجمالي الشهر: حاضر (${st.P}) • غياب بدون عذر (${st.A}) • بعذر (${st.E}) • تأخر/إذن (${st.L})
+              </div>
+            </div>
+
+            <div class="status-pills">
+              <button class="st-pill ${cur === 'P' ? 'active-P' : ''}" onclick="setTodayStatus('${s.id}', 'P')">🟢 حاضر</button>
+              <button class="st-pill ${cur === 'A' ? 'active-A' : ''}" onclick="setTodayStatus('${s.id}', 'A')">🔴 غائب</button>
+              <button class="st-pill ${cur === 'E' ? 'active-E' : ''}" onclick="setTodayStatus('${s.id}', 'E')">🔵 بعذر</button>
+              <button class="st-pill ${cur === 'L' ? 'active-L' : ''}" onclick="setTodayStatus('${s.id}', 'L')">🟡 تأخر / إذن</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function setTodayStatus(id, status) {
+      const s = students.find(x => x.id === id);
+      s.records[TODAY] = status;
+      renderAll();
+    }
+
+    // ================== RENDER MONTHLY MATRIX (1 - 31) ==================
+    function renderMonthlyMode() {
+      // Header
+      let headHtml = `<tr><th class="sticky-col">الطالب (المستبعد معزول تلقائياً)</th>`;
+      for (let d = 1; d <= DAYS_IN_MONTH; d++) {
+        const cls = d === TODAY ? 'col-today' : (HOLIDAYS.has(d) ? 'col-holiday' : '');
+        const examMark = d === EXAM_DAY ? '📝' : '';
+        headHtml += `<th class="${cls}" title="${HOLIDAYS.has(d) ? 'عطلة نهاية الأسبوع' : (d === EXAM_DAY ? 'يوم اختبار شهري' : '')}">${d}${examMark}</th>`;
+      }
+      headHtml += `<th>ح</th><th>غ</th><th>ع</th><th>ذ</th><th>النسبة</th><th>السلوك</th></tr>`;
+      document.getElementById('monthlyThead').innerHTML = headHtml;
+
+      // Body
+      let bodyHtml = '';
+      students.forEach(s => {
+        const st = calcStudentStats(s);
+        bodyHtml += `<tr><td class="sticky-col">
+          <strong>${s.name}</strong>
+          ${st.examAbsent ? `<div><span class="tag tag-danger" style="font-size:10px;">غاب يوم اختبار 14/12</span></div>` : ''}
+        </td>`;
+
+        for (let d = 1; d <= DAYS_IN_MONTH; d++) {
+          const isHol = HOLIDAYS.has(d);
+          const isFuture = d > TODAY;
+          const isOut = d < s.enrolledDay || (s.excludedDay && d >= s.excludedDay);
+          const cls = d === TODAY ? 'col-today' : (isHol ? 'col-holiday' : '');
+
+          if (isHol || isOut || isFuture) {
+            bodyHtml += `<td class="${cls}"><button class="att-cell att-locked" disabled title="${isHol ? 'عطلة رسمية' : (isFuture ? 'يوم قادم' : 'خارج فترة القيد')}">⚪</button></td>`;
+          } else {
+            const val = s.records[d] || 'P';
+            const note = s.notes[d] ? ` • ${s.notes[d]}` : '';
+            bodyHtml += `<td class="${cls}"><button class="att-cell att-${val}" title="يوم ${d}${note} (انقر للتغيير)" onclick="clickMonthlyCell('${s.id}', ${d})">${statusLabel[val]}</button></td>`;
+          }
+        }
+        bodyHtml += `
+          <td style="color:var(--success); font-weight:800;">${st.P}</td>
+          <td style="color:var(--danger); font-weight:800;">${st.A}</td>
+          <td style="color:var(--info); font-weight:800;">${st.E}</td>
+          <td style="color:var(--warning); font-weight:800;">${st.L}</td>
+          <td><strong>${st.pct}%</strong></td>
+          <td><span class="tag ${st.behaviorScore < 90 ? 'tag-danger' : 'tag-success'}">${st.behaviorScore}</span></td>
+        </tr>`;
+      });
+      document.getElementById('monthlyTbody').innerHTML = bodyHtml;
+
+      // Vertical Cross-Totals (Footer)
+      let footHtml = `<tr><td class="sticky-col">الإجمالي الرأسي (حاضر / غائب)</td>`;
+      for (let d = 1; d <= DAYS_IN_MONTH; d++) {
+        if (HOLIDAYS.has(d) || d > TODAY) {
+          footHtml += `<td class="col-holiday">—</td>`;
+        } else {
+          let dayP = 0, dayA = 0;
+          students.forEach(s => {
+            if (d < s.enrolledDay || (s.excludedDay && d >= s.excludedDay)) return;
+            const v = s.records[d] || 'P';
+            if (v === 'A') dayA++; else dayP++;
+          });
+          footHtml += `<td class="${d === TODAY ? 'col-today' : ''}"><span style="color:var(--success);">${dayP}</span>/<span style="color:var(--danger);">${dayA}</span></td>`;
+        }
+      }
+      footHtml += `<td colspan="6">تحليل يومي فوري</td></tr>`;
+      document.getElementById('monthlyTfoot').innerHTML = footHtml;
+    }
+
+    // ================== INTERACTIONS & RETROACTIVE 48H LOCK ==================
+    function clickMonthlyCell(studentId, day) {
+      const role = document.getElementById('roleSelect').value;
+      const isRetroLocked = (TODAY - day) > 1; // أكثر من 48 ساعة
+
+      if (isRetroLocked) {
+        if (role === 'teacher') {
+          showToast('🔒 مقفل: لا يمكن للمعلم تعديل غياب مضى عليه أكثر من 48 ساعة. يرجى مراجعة المشرف لإرفاق عذر.');
+          return;
+        }
+        // فتح نافذة التعديل الاستثنائي / إرفاق عذر طبي للمشرف
+        retroEditTarget = { studentId, day };
+        const s = students.find(x => x.id === studentId);
+        document.getElementById('excuseModalInfo').textContent = `الطالب: ${s.name} • يوم ${day} ديسمبر (تعديل بأثر رجعي)`;
+        document.getElementById('exReason').value = '';
+        document.getElementById('excuseModal').classList.add('open');
+        return;
+      }
+
+      // Cycle-Click السريع للأيام المفتوحة (اليوم وأمس)
+      const s = students.find(x => x.id === studentId);
+      const cur = s.records[day] || 'P';
+      const next = cycleOrder[(cycleOrder.indexOf(cur) + 1) % cycleOrder.length];
+      s.records[day] = next;
+      renderAll();
+    }
+
+    function saveRetroactiveEdit() {
+      const reason = document.getElementById('exReason').value.trim();
+      if (!reason) { showToast('⚠️ يجب كتابة سبب التعديل الإلزامي لتسجيله في Audit Log'); return; }
+      const s = students.find(x => x.id === retroEditTarget.studentId);
+      s.records[retroEditTarget.day] = document.getElementById('exNewStatus').value;
+      s.notes[retroEditTarget.day] = reason;
+      closeModal('excuseModal');
+      showToast(`✅ تم تعديل يوم ${retroEditTarget.day} للطالب (${s.name}) وتسجيل السبب في سجل التدقيق`);
+      renderAll();
+    }
+
+    function markAllPresentToday() {
+      students.forEach(s => {
+        if (!s.excludedDay || TODAY < s.excludedDay) s.records[TODAY] = 'P';
+      });
+      showToast('✓ تم تحضير جميع طلاب الشعبة كـ (حاضر) لليوم 16 ديسمبر');
+      renderAll();
+    }
+
+    function submitRollCall() {
+      rollCallSubmitted = true;
+      const badge = document.getElementById('rollCallStatusBadge');
+      badge.className = 'tag tag-success';
+      badge.textContent = '✓ تم اعتماد إقرار اكتمال الرصد للشعبة (اليوم 16)';
+      showToast('🔒 تم اعتماد رصد الشعبة وإرسال التحديث لمركز القيادة (DashboardHomeView)');
+    }
+
+    function switchMode(mode) {
+      currentMode = mode;
+      document.getElementById('btnModeQuick').classList.toggle('active', mode === 'quick');
+      document.getElementById('btnModeMonthly').classList.toggle('active', mode === 'monthly');
+      document.getElementById('quickModeContainer').classList.toggle('hidden', mode !== 'quick');
+      document.getElementById('monthlyModeContainer').classList.toggle('hidden', mode !== 'monthly');
+    }
+
+    function openGatePassModal() {
+      const active = students.filter(s => !s.excludedDay);
+      document.getElementById('gpStudent').innerHTML = active.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+      document.getElementById('gatePassModal').classList.add('open');
+    }
+
+    function confirmGatePass() {
+      const id = document.getElementById('gpStudent').value;
+      const time = document.getElementById('gpTime').value;
+      const receiver = document.getElementById('gpReceiver').value;
+      const s = students.find(x => x.id === id);
+      s.records[TODAY] = 'L';
+      s.notes[TODAY] = `خروج مبكر (${time}) مع ${receiver}`;
+      closeModal('gatePassModal');
+      showToast(`🚪 تم إصدار وطباعة تصريح البوابة للطالب (${s.name}) الساعة ${time}`);
+      renderAll();
+    }
+
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+    function showToast(msg) {
+      const el = document.createElement('div');
+      el.className = 'toast';
+      el.textContent = msg;
+      document.getElementById('toastContainer').appendChild(el);
+      setTimeout(() => el.remove(), 3500);
+    }
+
+    document.getElementById('themeToggle').addEventListener('click', () => {
+      document.body.classList.toggle('dark');
+      document.getElementById('themeToggle').textContent = document.body.classList.contains('dark') ? '☀️' : '🌙';
+    });
+
+    function renderAll() {
+      renderEscalations();
+      renderQuickMode();
+      renderMonthlyMode();
+    }
+
+    renderAll();
+  </script>
+</body>
+</html>

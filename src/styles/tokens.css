@@ -1,0 +1,121 @@
+/* ==========================================================================
+   Spatial UI Design System Tokens — Light & Dark Modes
+   ========================================================================== */
+:root {
+  /* Fonts */
+  --font-display: 'Readex Pro', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --font-body: 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+
+  /* Fluid Type Scale (clamp) — tuned for crisp Arabic readability */
+  --text-xs: clamp(0.81rem, 0.78rem + 0.16vw, 0.89rem);
+  --text-sm: clamp(0.9rem, 0.86rem + 0.18vw, 0.99rem);
+  --text-base: clamp(0.97rem, 0.92rem + 0.22vw, 1.07rem);
+  --text-lg: clamp(1.1rem, 1.03rem + 0.34vw, 1.28rem);
+  --text-xl: clamp(1.28rem, 1.15rem + 0.56vw, 1.58rem);
+  --text-2xl: clamp(1.52rem, 1.32rem + 0.9vw, 2.02rem);
+
+  /* Palette — Calm Architectural Slate (60% Canvas / 30% Surfaces / 10% Accent) */
+  --bg-canvas: #f4f6f9;
+  --bg-ambient-1: rgba(37, 99, 235, 0.055);
+  --bg-ambient-2: rgba(15, 118, 110, 0.045);
+
+  --surface: #ffffff;
+  --surface-subtle: #f8fafc;
+  --surface-elevated: #ffffff;
+  --surface-glass: rgba(255, 255, 255, 0.78);
+  --surface-glass-strong: rgba(255, 255, 255, 0.9);
+
+  --border-hairline: rgba(15, 23, 42, 0.08);
+  --border-strong: rgba(15, 23, 42, 0.15);
+  --border-glass: rgba(255, 255, 255, 0.65);
+
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #526277;
+
+  /* Brand Accent (Cobalt Sapphire) */
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-soft: rgba(37, 99, 235, 0.09);
+  --accent-ring: rgba(37, 99, 235, 0.22);
+
+  /* Semantic Status Colors */
+  --success: #059669;
+  --success-soft: rgba(5, 150, 105, 0.1);
+  --warning: #b45309;
+  --warning-soft: rgba(217, 119, 6, 0.11);
+  --danger: #dc2626;
+  --danger-soft: rgba(220, 38, 38, 0.1);
+  --info: #0284c7;
+  --info-soft: rgba(2, 132, 199, 0.1);
+  --purple: #6d28d9;
+  --purple-soft: rgba(109, 40, 217, 0.1);
+
+  /* Spatial Shadows & Radii */
+  --shadow-hairline: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-card: 0 4px 20px -4px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.03);
+  --shadow-float: 0 16px 40px -8px rgba(15, 23, 42, 0.16), 0 2px 8px rgba(15, 23, 42, 0.06);
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+
+  /* 60fps Spring Motion */
+  --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-fast: 160ms;
+  --duration-med: 240ms;
+
+  /* Layout Dimensions */
+  --sidebar-w: 282px;
+  --topbar-h: 66px;
+  --bottombar-h: 66px;
+}
+
+html.dark {
+  --bg-canvas: #090d16;
+  --bg-ambient-1: rgba(59, 130, 246, 0.09);
+  --bg-ambient-2: rgba(20, 184, 166, 0.06);
+
+  --surface: #111827;
+  --surface-subtle: #161f30;
+  --surface-elevated: #1a2335;
+  --surface-glass: rgba(17, 24, 39, 0.78);
+  --surface-glass-strong: rgba(17, 24, 39, 0.92);
+
+  --border-hairline: rgba(248, 250, 252, 0.08);
+  --border-strong: rgba(248, 250, 252, 0.16);
+  --border-glass: rgba(255, 255, 255, 0.09);
+
+  --text-primary: #f8fafc;
+  --text-secondary: #e2e8f0;
+  --text-muted: #a6b4c8;
+
+  --accent: #3b82f6;
+  --accent-hover: #60a5fa;
+  --accent-soft: rgba(59, 130, 246, 0.15);
+  --accent-ring: rgba(59, 130, 246, 0.3);
+
+  --success: #34d399;
+  --success-soft: rgba(52, 211, 153, 0.14);
+  --warning: #fbbf24;
+  --warning-soft: rgba(251, 191, 36, 0.14);
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.14);
+  --info: #38bdf8;
+  --info-soft: rgba(56, 189, 248, 0.14);
+  --purple: #a78bfa;
+  --purple-soft: rgba(167, 139, 250, 0.14);
+
+  --shadow-hairline: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-card: 0 8px 24px -6px rgba(0, 0, 0, 0.45);
+  --shadow-float: 0 20px 48px -10px rgba(0, 0, 0, 0.65);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

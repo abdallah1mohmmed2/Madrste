@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>سجل الطلاب والكنترول | StudentsRegistryView</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --primary: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --warning: #d97706;
+      --warning-soft: #fffbeb;
+      --success: #059669;
+      --success-soft: #ecfdf5;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.08);
+      --radius: 14px;
+    }
+
+    body.dark {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-alt: #1e293b;
+      --border: #1f2937;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-soft: rgba(59, 130, 246, 0.14);
+      --danger: #f87171;
+      --danger-soft: rgba(239, 68, 68, 0.14);
+      --warning: #fbbf24;
+      --warning-soft: rgba(245, 158, 11, 0.14);
+      --success: #34d399;
+      --success-soft: rgba(16, 185, 129, 0.14);
+      --purple: #a78bfa;
+      --purple-soft: rgba(139, 92, 246, 0.14);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding-bottom: 80px;
+      transition: background 0.2s, color 0.2s;
+    }
+
+    /* ================= TOPBAR (LINKED WITH PREVIOUS SCREENS) ================= */
+    .topbar {
+      position: sticky; top: 0; z-index: 50;
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 10px 20px; display: flex; flex-wrap: wrap;
+      align-items: center; justify-content: space-between; gap: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+    .brand-group { display: flex; align-items: center; gap: 12px; }
+    .logo-badge {
+      width: 40px; height: 40px; border-radius: 11px;
+      background: linear-gradient(135deg, #1d4ed8, #4f46e5);
+      color: #fff; display: grid; place-items: center;
+      font-weight: 800; font-size: 18px; flex-shrink: 0;
+    }
+    .brand-title h1 { font-size: 15px; font-weight: 800; line-height: 1.2; }
+    .brand-title span { font-size: 12px; color: var(--text-muted); }
+
+    .nav-links {
+      display: flex; flex-wrap: wrap; background: var(--surface-alt);
+      border: 1px solid var(--border); padding: 4px; border-radius: 11px; gap: 4px;
+    }
+    .nav-link {
+      font-family: inherit; font-size: 12.5px; font-weight: 700;
+      padding: 6px 12px; border-radius: 8px; border: none;
+      background: transparent; color: var(--text-muted); cursor: pointer;
+    }
+    .nav-link.active { background: var(--surface); color: var(--primary); box-shadow: var(--shadow-sm); }
+
+    .topbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .icon-btn {
+      background: var(--surface-alt); border: 1px solid var(--border);
+      color: var(--text); width: 34px; height: 34px; border-radius: 9px;
+      cursor: pointer; display: grid; place-items: center; font-size: 15px;
+    }
+
+    /* ================= LAYOUT ================= */
+    .container {
+      max-width: 1440px; margin: 0 auto; padding: 18px 20px;
+      display: flex; flex-direction: column; gap: 16px;
+    }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow-sm);
+    }
+
+    /* ================= LIVE FILTER PILLS ================= */
+    .pills-bar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    }
+    .pill-btn {
+      font-family: inherit; font-size: 13px; font-weight: 700;
+      padding: 7px 14px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--surface);
+      color: var(--text); cursor: pointer; display: flex; align-items: center; gap: 7px;
+      transition: all 0.15s;
+    }
+    .pill-btn:hover { border-color: var(--primary); }
+    .pill-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .pill-btn.pill-isolated { border-color: rgba(220,38,38,0.4); color: var(--danger); background: var(--danger-soft); }
+    .pill-btn.pill-isolated.active { background: var(--danger); color: #fff; }
+    .pill-count {
+      font-size: 11.5px; font-weight: 800; padding: 1px 7px;
+      border-radius: 99px; background: rgba(15,23,42,0.08);
+    }
+    .pill-btn.active .pill-count { background: rgba(255,255,255,0.22); }
+
+    /* ================= TOOLBAR ================= */
+    .toolbar {
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px; margin-bottom: 12px;
+    }
+    .toolbar-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    input.ctrl, select.ctrl {
+      font-family: inherit; font-size: 13px; font-weight: 600;
+      background: var(--surface-alt); color: var(--text);
+      border: 1px solid var(--border); border-radius: 9px;
+      padding: 7px 11px; outline: none;
+    }
+    input.ctrl:focus, select.ctrl:focus { border-color: var(--primary); }
+
+    .btn {
+      font-family: inherit; font-size: 12.5px; font-weight: 700;
+      padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); cursor: pointer; transition: all 0.15s;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .btn:hover { background: var(--surface-alt); border-color: var(--primary); }
+    .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-success { background: var(--success); color: #fff; border-color: var(--success); }
+    .btn-warning { background: var(--warning-soft); color: var(--warning); border-color: rgba(217,119,6,0.35); }
+    .btn-danger { background: var(--danger-soft); color: var(--danger); border-color: rgba(220,38,38,0.35); }
+    .btn-danger:hover { background: var(--danger); color: #fff; }
+
+    .tag {
+      font-size: 11px; font-weight: 700; padding: 2px 8px;
+      border-radius: 6px; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;
+    }
+    .tag-danger { background: var(--danger-soft); color: var(--danger); }
+    .tag-warning { background: var(--warning-soft); color: var(--warning); }
+    .tag-success { background: var(--success-soft); color: var(--success); }
+    .tag-primary { background: var(--primary-soft); color: var(--primary); }
+    .tag-purple { background: var(--purple-soft); color: var(--purple); }
+
+    /* ================= TABLE ================= */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td {
+      text-align: right; padding: 10px 10px;
+      border-bottom: 1px solid var(--border); vertical-align: middle;
+    }
+    th { background: var(--surface-alt); color: var(--text-muted); font-size: 12px; font-weight: 800; white-space: nowrap; }
+    tr:hover td { background: var(--surface-alt); }
+    tr.row-isolated td { opacity: 0.72; background: var(--danger-soft); }
+
+    .secret-box {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-family: monospace; font-size: 13px; font-weight: 800;
+      background: var(--surface-alt); border: 1px solid var(--border);
+      padding: 3px 8px; border-radius: 7px;
+    }
+    .med-flag {
+      display: inline-grid; place-items: center; width: 22px; height: 22px;
+      border-radius: 6px; background: var(--danger-soft); color: var(--danger);
+      font-size: 12px; cursor: help; margin-right: 4px;
+    }
+
+    /* ================= FLOATING BULK ACTION BAR ================= */
+    .bulk-bar {
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%) translateY(120px);
+      background: #0f172a; color: #fff; padding: 10px 18px; border-radius: 14px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.3); display: flex; flex-wrap: wrap;
+      align-items: center; gap: 10px; z-index: 90; transition: transform 0.25s ease-out;
+    }
+    .bulk-bar.visible { transform: translateX(-50%) translateY(0); }
+    .bulk-bar .btn { background: rgba(255,255,255,0.12); color: #fff; border-color: rgba(255,255,255,0.2); }
+    .bulk-bar .btn:hover { background: var(--primary); border-color: var(--primary); }
+
+    /* ================= MODALS ================= */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(3px); display: none; align-items: center;
+      justify-content: center; z-index: 100; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: 100%; max-width: 600px; max-height: 90vh; overflow-y: auto;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; padding: 18px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    @media (max-width: 600px) { .form-grid { grid-template-columns: 1fr; } }
+    .form-group { display: flex; flex-direction: column; gap: 4px; }
+    .form-group label { font-size: 12px; font-weight: 700; color: var(--text-muted); }
+
+    .alert-box {
+      padding: 10px 12px; border-radius: 10px; font-size: 12.5px; font-weight: 700;
+      border: 1px solid transparent;
+    }
+    .alert-danger { background: var(--danger-soft); color: var(--danger); border-color: rgba(220,38,38,0.3); }
+    .alert-warning { background: var(--warning-soft); color: var(--warning); border-color: rgba(217,119,6,0.3); }
+    .alert-success { background: var(--success-soft); color: var(--success); border-color: rgba(5,150,105,0.3); }
+
+    /* ID CARD PREVIEW */
+    .id-card-preview {
+      border: 2px solid var(--primary); border-radius: 14px; padding: 16px;
+      background: linear-gradient(135deg, var(--surface) 60%, var(--primary-soft));
+      display: flex; justify-content: space-between; align-items: center; gap: 14px;
+    }
+    .qr-placeholder {
+      width: 84px; height: 84px; background: #fff; border: 2px solid #0f172a;
+      border-radius: 8px; display: grid; place-items: center; color: #0f172a;
+      font-size: 11px; font-weight: 800; text-align: center;
+    }
+
+    .toast-container {
+      position: fixed; bottom: 20px; left: 20px; z-index: 120;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .toast {
+      background: #0f172a; color: #fff; padding: 10px 16px;
+      border-radius: 10px; font-size: 13px; font-weight: 600; box-shadow: var(--shadow-md);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ================= TOPBAR (LINKED WITH DASHBOARD & GRC) ================= -->
+  <header class="topbar">
+    <div class="brand-group">
+      <div class="logo-badge">🎓</div>
+      <div class="brand-title">
+        <h1>سجل الطلاب والقبول والكنترول</h1>
+        <span>StudentsRegistryView • مرتبط بالربط المالي (له/عليه) وسجل التدقيق</span>
+      </div>
+    </div>
+
+    <nav class="nav-links">
+      <button class="nav-link" onclick="showToast('الانتقال إلى شاشة مركز القيادة (DashboardHomeView)')">📊 مركز القيادة</button>
+      <button class="nav-link" onclick="showToast('الانتقال إلى شاشة الحوكمة والتدقيق (UsersRolesAuditView)')">🛡️ الحوكمة والتدقيق</button>
+      <button class="nav-link active">🎓 سجل الطلاب والكنترول</button>
+    </nav>
+
+    <div class="topbar-right">
+      <select id="controlRoleToggle" class="ctrl" title="معاينة صلاحية لجنة الكنترول">
+        <option value="control">🔐 صلاحية: عضو لجنة الكنترول</option>
+        <option value="staff">👤 صلاحية: موظف قيد عام (بدون كنترول)</option>
+      </select>
+      <button id="themeToggle" class="icon-btn" title="تبديل الوضع الليلي">🌙</button>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- ================= 1. LIVE FILTER PILLS ================= -->
+    <section class="pills-bar" id="livePillsBar"></section>
+
+    <!-- ================= 2. MAIN REGISTRY TABLE CARD ================= -->
+    <section class="card">
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <input type="text" id="searchInput" class="ctrl" style="min-width:250px;" placeholder="🔍 بحث بالاسم، رقم الجلوس، هاتف ولي الأمر..." />
+          <span class="tag tag-warning" id="controlLockBadge">🔓 أرقام الكنترول مفتوحة</span>
+        </div>
+        <div class="toolbar-group">
+          <button class="btn btn-primary" onclick="openNewStudentModal()">+ تسجيل طالب جديد</button>
+          <button class="btn" onclick="openControlGenModal()">🔐 توليد أرقام الجلوس والسرية</button>
+          <button class="btn btn-warning" onclick="openRolloverModal()">🚀 معالج الترحيل السنوي</button>
+          <button class="btn" onclick="openExcelModal()">📥 استيراد Excel</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:36px;"><input type="checkbox" id="selectAllCheck" onchange="toggleSelectAll(this.checked)" /></th>
+              <th>الطالب والبيانات الديموغرافية</th>
+              <th>الصف / الشعبة</th>
+              <th>حالة القيد (اضغط للتغيير)</th>
+              <th>الذمة المالية (له / عليه)</th>
+              <th>رقم الجلوس</th>
+              <th>الرقم السري (الكنترول)</th>
+              <th>وثائق وطباعة</th>
+            </tr>
+          </thead>
+          <tbody id="studentsTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ================= FLOATING BULK ACTION BAR ================= -->
+  <div class="bulk-bar" id="bulkActionBar">
+    <strong id="bulkCountText">تم تحديد 0 طلاب</strong>
+    <button class="btn" onclick="bulkAction('تغيير الشعبة جماعياً')">🏫 تغيير الشعبة</button>
+    <button class="btn" onclick="openControlGenModal()">🔐 توليد أرقام جلوس</button>
+    <button class="btn" onclick="bulkAction('طباعة بطاقات ID بـ QR Code')">🪪 طباعة بطاقات QR</button>
+    <button class="btn" onclick="bulkAction('تعديل حالة القيد جماعياً')">🔄 تعديل الحالة</button>
+    <button class="btn" style="background:transparent;" onclick="clearSelection()">✕ إلغاء</button>
+  </div>
+
+  <!-- ================= MODAL 1: NEW STUDENT (DEDUP + AGE + SIBLING + MEDICAL) ================= -->
+  <div class="modal-backdrop" id="newStudentModal">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="font-size:15px;">➕ تسجيل طالب جديد (فحص تكرار ذكي + ربط عائلي)</h3>
+        <button class="btn" onclick="closeModal('newStudentModal')">إغلاق</button>
+      </div>
+
+      <div class="form-group">
+        <label>الاسم الرباعي (جرّب كتابة: احمد طارق أو فاطمه علي لاختبار كشف التكرار)</label>
+        <input type="text" id="nsName" class="ctrl" placeholder="الاسم الرباعي..." oninput="checkFuzzyDuplicate()" />
+      </div>
+      <div id="duplicateWarning" class="alert-box alert-danger" style="display:none;"></div>
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label>تاريخ الميلاد (حساب العمر التلقائي)</label>
+          <input type="date" id="nsDob" class="ctrl" value="2020-05-10" onchange="calcAutoAge()" />
+          <span id="ageCalcHint" style="font-size:11.5px; color:var(--success); font-weight:700;">العمر: 6 سنوات و 7 أشهر (مستوفي السن القانوني)</span>
+        </div>
+        <div class="form-group">
+          <label>الصف والشعبة</label>
+          <select id="nsGrade" class="ctrl">
+            <option value="1/ب - أ">الأول الأساسي (1/ب - أ)</option>
+            <option value="2/ث - أ">الثاني الثانوي (2/ث - أ)</option>
+            <option value="3/ث - أ">الثالث الثانوي (3/ث - أ)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label>هاتف ولي الأمر (للربط العائلي التلقائي)</label>
+          <input type="text" id="nsGuardianPhone" class="ctrl" placeholder="مثال: 0551234987" oninput="checkSiblingLink()" />
+          <span id="siblingHint" style="font-size:11.5px; color:var(--purple); font-weight:700;"></span>
+        </div>
+        <div class="form-group">
+          <label>مؤشر الحالة الصحية / الخاصة (اختياري)</label>
+          <select id="nsMedical" class="ctrl">
+            <option value="">سليم (لا توجد ملاحظات)</option>
+            <option value="ربو - يحتاج بخاخ عند الطوارئ">🩺 ربو</option>
+            <option value="سكري - متابعة غذائية">🩺 سكري</option>
+            <option value="ضعف بصر - الجلوس في الصف الأمامي">🩺 ضعف بصر</option>
+          </select>
+        </div>
+      </div>
+
+      <button class="btn btn-primary" onclick="saveNewStudent()">اعتماد القيد وحفظ الملف</button>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 2: STATUS CHANGE & FINANCIAL CLEARANCE ================= -->
+  <div class="modal-backdrop" id="statusModal">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="font-size:15px;">🔄 حوكمة تغيير حالة القيد والتحقق المالي</h3>
+        <button class="btn" onclick="closeModal('statusModal')">إغلاق</button>
+      </div>
+      <div id="statusStudentTitle" style="font-weight:800; font-size:14px;"></div>
+
+      <div class="form-group">
+        <label>الحالة الجديدة</label>
+        <select id="newStatusSelect" class="ctrl" onchange="evaluateFinancialHook()">
+          <option value="مستجد">مستجد</option>
+          <option value="معيد">معيد</option>
+          <option value="وافد">وافد</option>
+          <option value="منقول">منقول (يتطلب تصفية مالية ووثيقة نقل)</option>
+          <option value="مستبعد">مستبعد (عزل تلقائي من التحضير والباصات)</option>
+        </select>
+      </div>
+
+      <div id="financialHookBox" class="alert-box" style="display:none;"></div>
+
+      <div class="form-grid" id="officialDocFields">
+        <div class="form-group">
+          <label>رقم الوثيقة الرسمية / قرار الفصل (إلزامي)</label>
+          <input type="text" id="docNumber" class="ctrl" placeholder="مثال: DOC-2026-884" />
+        </div>
+        <div class="form-group">
+          <label>تاريخ الوثيقة</label>
+          <input type="date" id="docDate" class="ctrl" value="2026-12-16" />
+        </div>
+      </div>
+
+      <label id="overrideCheckWrap" style="display:none; font-size:12.5px; font-weight:700; gap:6px; align-items:center; color:var(--danger);">
+        <input type="checkbox" id="financialOverrideCheck" />
+        موافقة المدير العام الاستثنائية على النقل رغم وجود رصيد مالي معلق (يُسجّل في التدقيق)
+      </label>
+
+      <button class="btn btn-primary" onclick="confirmStatusChange()">اعتماد تغيير الحالة</button>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 3: CONTROL BULK GENERATOR ================= -->
+  <div class="modal-backdrop" id="controlGenModal">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="font-size:15px;">🔐 التوليد الآلي لأرقام الجلوس والأرقام السرية</h3>
+        <button class="btn" onclick="closeModal('controlGenModal')">إغلاق</button>
+      </div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>قاعدة ترتيب أرقام الجلوس</label>
+          <select id="seatRule" class="ctrl">
+            <option value="alpha">الترتيب الأبجدي الموحد</option>
+            <option value="gender">الفصل بين الذكور والإناث</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>بداية الترقيم</label>
+          <input type="number" id="seatStart" class="ctrl" value="1001" />
+        </div>
+      </div>
+      <div class="alert-box alert-warning">
+        سيتم توليد أرقام سرية عشوائية غير متكررة لكل طالب. بعد طباعة كشوف اللجان يمكنك <strong>قفل الأرقام (Lock)</strong> لمنع أي تعديل أثناء الاختبارات.
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-primary" style="flex:1;" onclick="runControlGenerator()">توليد الأرقام الآن</button>
+        <button class="btn btn-danger" onclick="toggleControlLock()" id="lockControlBtn">🔒 قفل أرقام الكنترول</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 4: SMART ROLLOVER WIZARD ================= -->
+  <div class="modal-backdrop" id="rolloverModal">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="font-size:15px;">🚀 معالج الترحيل السنوي الذكي (Dry-Run & Rollback)</h3>
+        <button class="btn" onclick="closeModal('rolloverModal')">إغلاق</button>
+      </div>
+
+      <div class="alert-box alert-success">
+        <strong>المعاينة الجافة (Dry-Run Preview) للعام 2026-2027 ➔ 2027-2028:</strong>
+        <ul style="margin-right:18px; margin-top:6px; font-weight:600;">
+          <li>سيتم ترفيع <strong>420 طالباً</strong> ناجحاً للصف الأعلى.</li>
+          <li>إبقاء <strong>18 طالباً</strong> كـ "معيد/ة" في نفس الصف.</li>
+          <li>تخريج <strong>85 طالباً</strong> من الصف الثالث الثانوي للأرشيف.</li>
+          <li>استثناء <strong>7 طلاب</strong> (دور ثانٍ / مكملين) لحين ظهور النتائج.</li>
+        </ul>
+      </div>
+
+      <div class="form-group">
+        <label>خيار إعادة التوزيع التلقائي على الشعب (Auto-Sectioning)</label>
+        <select class="ctrl">
+          <option>الحفاظ على نفس ترتيب الشعب الحالية</option>
+          <option>إعادة التوزيع المتوازن حسب الجنس والمستوى التحصيلي</option>
+        </select>
+      </div>
+
+      <label style="display:flex; align-items:center; gap:6px; font-size:12.5px; font-weight:700;">
+        <input type="checkbox" checked />
+        إنشاء نقطة استعادة سريعة (Rollback Snapshot) صالحة لمدة 14 يوماً قبل التنفيذ
+      </label>
+
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-primary" style="flex:1;" onclick="executeRollover()">اعتماد الترحيل وإنشاء نقطة الاستعادة</button>
+        <button class="btn btn-danger" onclick="showToast('⏪ تم التراجع واستعادة نسخة ما قبل الترحيل بنجاح')">⏪ تراجع (Rollback)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 5: EXCEL SMART IMPORT ================= -->
+  <div class="modal-backdrop" id="excelModal">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="font-size:15px;">📥 الاستيراد الذكي من Excel (فحص الأخطاء قبل الحفظ)</h3>
+        <button class="btn" onclick="closeModal('excelModal')">إغلاق</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>الصف</th><th>الاسم</th><th>تاريخ الميلاد</th><th>نتيجة الفحص</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>سلمان ناصر الحربي</td><td>2015-03-11</td><td><span class="tag tag-success">✓ سليم</span></td></tr>
+            <tr style="background:var(--danger-soft);"><td>2</td><td>احمد طارق الحربي</td><td>2010-08-14</td><td><span class="tag tag-danger">⛔ تكرار محتمل (عمر/أحمد)</span></td></tr>
+            <tr style="background:var(--danger-soft);"><td>3</td><td>نورة فهد العلي</td><td>—</td><td><span class="tag tag-danger">⛔ نقص تاريخ الميلاد</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <button class="btn btn-primary" onclick="closeModal('excelModal'); showToast('تم استيراد الصفوف السليمة فقط (1 طالب) وتجاهل الصفوف التي بها أخطاء')">استيراد الصفوف السليمة فقط</button>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 6: ID CARD PRINT PREVIEW ================= -->
+  <div class="modal-backdrop" id="idCardModal">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="font-size:15px;">🪪 معاينة بطاقة الطالب (ID Card + QR)</h3>
+        <button class="btn" onclick="closeModal('idCardModal')">إغلاق</button>
+      </div>
+      <div class="id-card-preview" id="idCardContent"></div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-primary" style="flex:1;" onclick="closeModal('idCardModal'); showToast('🖨️ جاري إرسال بطاقة الطالب للطباعة...')">🖨️ طباعة البطاقة</button>
+        <button class="btn" onclick="closeModal('idCardModal'); showToast('📄 تم توليد شهادة القيد الرسمية PDF')">📄 شهادة قيد</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script>
+    // ================== MOCK DATA ==================
+    let students = [
+      { id: 'ST-2041', name: 'عمر طارق الحربي', gender: 'ذكر', dob: '2010-04-12', grade: '2/ث - أ', status: 'مستجد', guardianPhone: '0551234987', siblings: 2, balance: -1500, seat: 1001, secret: '7492', medical: 'ربو - يحتاج بخاخ عند الطوارئ', revealed: false },
+      { id: 'ST-1984', name: 'فاطمة علي السالم', gender: 'أنثى', dob: '2009-09-20', grade: '3/ث - بنات', status: 'مستجد', guardianPhone: '0509876543', siblings: 0, balance: 400, seat: 1002, secret: '3185', medical: '', revealed: false },
+      { id: 'ST-2110', name: 'ياسر علي القحطاني', gender: 'ذكر', dob: '2011-01-05', grade: '1/م - ب', status: 'معيد', guardianPhone: '0563344551', siblings: 1, balance: -800, seat: 1003, secret: '9041', medical: 'ضعف بصر - الصف الأمامي', revealed: false },
+      { id: 'ST-2205', name: 'أحمد طارق الحربي', gender: 'ذكر', dob: '2012-06-18', grade: '6/ب - أ', status: 'وافد', guardianPhone: '0551234987', siblings: 2, balance: 0, seat: 1004, secret: '5520', medical: '', revealed: false },
+      { id: 'ST-1890', name: 'خالد سعد الدوسري', gender: 'ذكر', dob: '2009-11-30', grade: '3/ث - أ', status: 'منقول', guardianPhone: '0541122334', siblings: 0, balance: 0, seat: null, secret: null, medical: '', revealed: false },
+      { id: 'ST-1755', name: 'ماجد فهد العنزي', gender: 'ذكر', dob: '2010-02-14', grade: '2/ث - ب', status: 'مستبعد', guardianPhone: '0539988776', siblings: 0, balance: -2200, seat: null, secret: null, medical: '', revealed: false }
+    ];
+
+    let activeFilter = 'الكل';
+    let selectedIds = new Set();
+    let controlLocked = false;
+    let statusTargetId = null;
+
+    // ================== ARABIC NORMALIZATION FOR FUZZY DEDUP ==================
+    function normalizeAr(str) {
+      return str.trim().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ');
+    }
+
+    function calcAgeText(dobStr) {
+      const dob = new Date(dobStr);
+      const now = new Date('2026-12-16');
+      let years = now.getFullYear() - dob.getFullYear();
+      let months = now.getMonth() - dob.getMonth();
+      if (months < 0) { years--; months += 12; }
+      return `${years} سنة`;
+    }
+
+    // ================== RENDER PILLS & TABLE ==================
+    function renderPills() {
+      const statuses = ['الكل', 'مستجد', 'معيد', 'وافد', 'منقول', 'مستبعد'];
+      const bar = document.getElementById('livePillsBar');
+      bar.innerHTML = statuses.map(st => {
+        const count = st === 'الكل' ? students.length : students.filter(s => s.status === st).length;
+        const isIso = st === 'مستبعد';
+        return `
+          <button class="pill-btn ${activeFilter === st ? 'active' : ''} ${isIso ? 'pill-isolated' : ''}" onclick="setFilter('${st}')">
+            <span>${isIso ? '🚫 مستبعد (معزول)' : st}</span>
+            <span class="pill-count">${count}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function setFilter(st) { activeFilter = st; renderPills(); renderTable(); }
+
+    function renderTable() {
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      const filtered = students.filter(s => {
+        if (activeFilter !== 'الكل' && s.status !== activeFilter) return false;
+        if (!q) return true;
+        return (s.name + s.id + s.guardianPhone + (s.seat || '')).toLowerCase().includes(q);
+      });
+
+      const isControl = document.getElementById('controlRoleToggle').value === 'control';
+      const tbody = document.getElementById('studentsTableBody');
+
+      tbody.innerHTML = filtered.map(s => {
+        const isIsolated = s.status === 'مستبعد' || s.status === 'منقول';
+        const balHtml = s.balance < 0
+          ? `<span class="tag tag-danger">عليه: ${Math.abs(s.balance).toLocaleString()} ر.س</span>`
+          : (s.balance > 0 ? `<span class="tag tag-success">له فائض: ${s.balance.toLocaleString()} ر.س</span>` : `<span class="tag tag-primary">مسدد</span>`);
+
+        const statusColor = s.status === 'مستجد' ? 'tag-success' : (s.status === 'مستبعد' ? 'tag-danger' : (s.status === 'معيد' ? 'tag-warning' : 'tag-primary'));
+
+        return `
+          <tr class="${isIsolated ? 'row-isolated' : ''}">
+            <td><input type="checkbox" ${selectedIds.has(s.id) ? 'checked' : ''} onchange="toggleRow('${s.id}', this.checked)" /></td>
+            <td>
+              <div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px;">
+                <strong>${s.name}</strong>
+                ${s.medical ? `<span class="med-flag" title="تنبيه صحي: ${s.medical}">🩺</span>` : ''}
+                ${s.siblings > 0 ? `<span class="tag tag-purple" title="مرتبط بملف عائلي (${s.siblings} إخوة)">👨‍👩‍👧‍👦 ${s.siblings} إخوة</span>` : ''}
+              </div>
+              <div style="font-size:11.5px; color:var(--text-muted);">${s.id} • ${calcAgeText(s.dob)} • ولي الأمر: ${s.guardianPhone}</div>
+            </td>
+            <td><strong>${s.grade}</strong></td>
+            <td>
+              <button class="btn" style="padding:3px 8px;" onclick="openStatusModal('${s.id}')">
+                <span class="tag ${statusColor}">${s.status}</span> ✏️
+              </button>
+              ${isIsolated ? `<div style="font-size:10.5px; color:var(--danger); margin-top:2px;">مجمّد من التحضير والباص</div>` : ''}
+            </td>
+            <td>${balHtml}</td>
+            <td>${s.seat ? `<strong>${s.seat}</strong>` : `<span style="color:var(--text-muted);">—</span>`}</td>
+            <td>
+              ${s.secret ? `
+                <div class="secret-box">
+                  <span>${s.revealed && isControl ? s.secret : '****'}</span>
+                  <button class="btn" style="padding:2px 6px; font-size:11px;" onclick="toggleRevealSecret('${s.id}')">
+                    ${s.revealed && isControl ? '🙈' : '👁️'}
+                  </button>
+                </div>
+              ` : `<span style="color:var(--text-muted);">—</span>`}
+            </td>
+            <td>
+              <button class="btn" style="padding:4px 8px;" onclick="openIdCard('${s.id}')">🪪 بطاقة QR</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // ================== CONTROL SECRET REVEAL & LOCK ==================
+    function toggleRevealSecret(id) {
+      const isControl = document.getElementById('controlRoleToggle').value === 'control';
+      if (!isControl) {
+        showToast('⛔ مرفوض: كشف الرقم السري متاح لأعضاء لجنة الكنترول المخولين فقط!');
+        return;
+      }
+      const s = students.find(x => x.id === id);
+      s.revealed = !s.revealed;
+      if (s.revealed) {
+        showToast(`🕵️ تم كشف الرقم السري للطالب (${s.name}) وتسجيل العملية في سجل التدقيق الجنائي`);
+      }
+      renderTable();
+    }
+
+    function openControlGenModal() { document.getElementById('controlGenModal').classList.add('open'); }
+    function runControlGenerator() {
+      if (controlLocked) {
+        showToast('🔒 أرقام الكنترول مقفلة حالياً بعد طباعة كشوف اللجان ولا يمكن تعديلها!');
+        return;
+      }
+      let start = parseInt(document.getElementById('seatStart').value) || 1001;
+      students.forEach(s => {
+        if (s.status !== 'مستبعد' && s.status !== 'منقول') {
+          s.seat = start++;
+          s.secret = String(Math.floor(1000 + Math.random() * 8999));
+          s.revealed = false;
+        }
+      });
+      closeModal('controlGenModal');
+      showToast('🔐 تم توليد أرقام الجلوس والأرقام السرية العشوائية بنجاح');
+      renderTable();
+    }
+
+    function toggleControlLock() {
+      controlLocked = !controlLocked;
+      document.getElementById('controlLockBadge').textContent = controlLocked ? '🔒 أرقام الكنترول مقفلة (مؤمّنة)' : '🔓 أرقام الكنترول مفتوحة';
+      document.getElementById('controlLockBadge').className = controlLocked ? 'tag tag-danger' : 'tag tag-warning';
+      document.getElementById('lockControlBtn').textContent = controlLocked ? '🔓 فك قفل الكنترول' : '🔒 قفل أرقام الكنترول';
+      showToast(controlLocked ? '🔒 تم قفل أرقام الجلوس والسرية لمنع التغيير أثناء الاختبارات' : '🔓 تم فك قفل الكنترول');
+    }
+
+    // ================== NEW STUDENT (FUZZY DEDUP + SIBLING + AGE) ==================
+    function openNewStudentModal() {
+      document.getElementById('nsName').value = '';
+      document.getElementById('nsGuardianPhone').value = '';
+      document.getElementById('duplicateWarning').style.display = 'none';
+      document.getElementById('siblingHint').textContent = '';
+      document.getElementById('newStudentModal').classList.add('open');
+    }
+
+    function checkFuzzyDuplicate() {
+      const val = normalizeAr(document.getElementById('nsName').value);
+      const box = document.getElementById('duplicateWarning');
+      if (val.length < 4) { box.style.display = 'none'; return; }
+      const match = students.find(s => normalizeAr(s.name).includes(val) || val.includes(normalizeAr(s.name).split(' ').slice(0,2).join(' ')));
+      if (match) {
+        box.style.display = 'block';
+        box.innerHTML = `⚠️ <strong>تنبيه تكرار ذكي:</strong> يوجد طالب مسجل باسم مشابه: <strong>${match.name}</strong> (${match.grade} • هاتف: ${match.guardianPhone}). يرجى التحقق قبل الحفظ!`;
+      } else {
+        box.style.display = 'none';
+      }
+    }
+
+    function calcAutoAge() {
+      const dob = document.getElementById('nsDob').value;
+      const ageNum = new Date('2026-12-16').getFullYear() - new Date(dob).getFullYear();
+      const hint = document.getElementById('ageCalcHint');
+      hint.textContent = ageNum < 6
+        ? `⚠️ العمر: ${ageNum} سنوات (أقل من السن القانوني للقبول في الأول الأساسي)`
+        : `✓ العمر: ${ageNum} سنوات (مستوفي السن القانوني)`;
+      hint.style.color = ageNum < 6 ? 'var(--danger)' : 'var(--success)';
+    }
+
+    function checkSiblingLink() {
+      const phone = document.getElementById('nsGuardianPhone').value.trim();
+      const sibs = students.filter(s => s.guardianPhone === phone);
+      document.getElementById('siblingHint').textContent = sibs.length
+        ? `👨‍👩‍👧‍👦 تم العثور على ${sibs.length} إخوة مسجلين بنفس الرقم (${sibs.map(x=>x.name.split(' ')[0]).join('، ')}) - مؤهل لخصم الإخوة!`
+        : '';
+    }
+
+    function saveNewStudent() {
+      const name = document.getElementById('nsName').value.trim();
+      if (!name) { showToast('يرجى إدخال اسم الطالب'); return; }
+      const phone = document.getElementById('nsGuardianPhone').value.trim() || '0500000000';
+      const sibs = students.filter(s => s.guardianPhone === phone).length;
+      students.unshift({
+        id: 'ST-' + Math.floor(2300 + Math.random() * 600),
+        name, gender: 'ذكر', dob: document.getElementById('nsDob').value,
+        grade: document.getElementById('nsGrade').value, status: 'مستجد',
+        guardianPhone: phone, siblings: sibs, balance: 0, seat: null, secret: null,
+        medical: document.getElementById('nsMedical').value, revealed: false
+      });
+      closeModal('newStudentModal');
+      showToast(`✅ تم قيد الطالب (${name}) بنجاح`);
+      renderPills(); renderTable();
+    }
+
+    // ================== STATUS CHANGE & FINANCIAL HOOK ==================
+    function openStatusModal(id) {
+      statusTargetId = id;
+      const s = students.find(x => x.id === id);
+      document.getElementById('statusStudentTitle').textContent = `الطالب: ${s.name} (${s.id})`;
+      document.getElementById('newStatusSelect').value = s.status;
+      document.getElementById('docNumber').value = '';
+      document.getElementById('financialOverrideCheck').checked = false;
+      evaluateFinancialHook();
+      document.getElementById('statusModal').classList.add('open');
+    }
+
+    function evaluateFinancialHook() {
+      const s = students.find(x => x.id === statusTargetId);
+      const st = document.getElementById('newStatusSelect').value;
+      const box = document.getElementById('financialHookBox');
+      const overrideWrap = document.getElementById('overrideCheckWrap');
+
+      if ((st === 'منقول' || st === 'مستبعد') && s.balance !== 0) {
+        box.style.display = 'block';
+        overrideWrap.style.display = 'flex';
+        if (s.balance < 0) {
+          box.className = 'alert-box alert-danger';
+          box.innerHTML = `💰 <strong>تحقق مالي (عليه):</strong> توجد متأخرات رسوم بقيمة <strong>${Math.abs(s.balance).toLocaleString()} ر.س</strong>. يجب تصفية الذمة أو تفعيل موافقة المدير الاستثنائية.`;
+        } else {
+          box.className = 'alert-box alert-warning';
+          box.innerHTML = `💰 <strong>تحقق مالي (له):</strong> للطالب رصيد فائض بقيمة <strong>${s.balance.toLocaleString()} ر.س</strong> يجب إرجاعه لولي الأمر قبل إغلاق الملف.`;
+        }
+      } else {
+        box.style.display = 'none';
+        overrideWrap.style.display = 'none';
+      }
+    }
+
+    function confirmStatusChange() {
+      const s = students.find(x => x.id === statusTargetId);
+      const st = document.getElementById('newStatusSelect').value;
+      const doc = document.getElementById('docNumber').value.trim();
+
+      if ((st === 'منقول' || st === 'مستبعد' || st === 'وافد') && !doc) {
+        showToast('⚠️ يجب إدخال رقم الوثيقة الرسمية / القرار الإلزامي');
+        return;
+      }
+      if ((st === 'منقول' || st === 'مستبعد') && s.balance !== 0 && !document.getElementById('financialOverrideCheck').checked) {
+        showToast('⛔ لا يمكن إتمام النقل/الاستبعاد قبل تصفية الذمة المالية أو موافقة المدير الاستثنائية');
+        return;
+      }
+
+      s.status = st;
+      if (st === 'منقول' || st === 'مستبعد') { s.seat = null; s.secret = null; }
+      closeModal('statusModal');
+      showToast(`✅ تم تغيير حالة (${s.name}) إلى (${st}) وتحديث قوائم التحضير والباصات تلقائياً`);
+      renderPills(); renderTable();
+    }
+
+    // ================== BULK SELECTION & OTHER MODALS ==================
+    function toggleRow(id, checked) {
+      if (checked) selectedIds.add(id); else selectedIds.delete(id);
+      updateBulkBar();
+    }
+    function toggleSelectAll(checked) {
+      if (checked) students.forEach(s => selectedIds.add(s.id)); else selectedIds.clear();
+      renderTable(); updateBulkBar();
+    }
+    function clearSelection() {
+      selectedIds.clear();
+      document.getElementById('selectAllCheck').checked = false;
+      renderTable(); updateBulkBar();
+    }
+    function updateBulkBar() {
+      const bar = document.getElementById('bulkActionBar');
+      document.getElementById('bulkCountText').textContent = `تم تحديد ${selectedIds.size} طلاب`;
+      bar.classList.toggle('visible', selectedIds.size > 0);
+    }
+    function bulkAction(label) {
+      showToast(`⚡ تم تنفيذ (${label}) على ${selectedIds.size} طلاب بنجاح`);
+      clearSelection();
+    }
+
+    function openRolloverModal() { document.getElementById('rolloverModal').classList.add('open'); }
+    function executeRollover() {
+      closeModal('rolloverModal');
+      showToast('🚀 تم تنفيذ الترحيل السنوي وحفظ نقطة الاستعادة (Rollback Snapshot) بنجاح');
+    }
+    function openExcelModal() { document.getElementById('excelModal').classList.add('open'); }
+
+    function openIdCard(id) {
+      const s = students.find(x => x.id === id);
+      document.getElementById('idCardContent').innerHTML = `
+        <div>
+          <div style="font-size:11px; color:var(--primary); font-weight:800;">بطاقة طالب رسمية • 2026-2027</div>
+          <h4 style="font-size:16px; margin:4px 0;">${s.name}</h4>
+          <div style="font-size:12.5px; color:var(--text-muted);">الرقم الأكاديمي: <strong>${s.id}</strong></div>
+          <div style="font-size:12.5px; color:var(--text-muted);">الصف والشعبة: <strong>${s.grade}</strong></div>
+          <div style="font-size:12.5px; color:var(--text-muted);">رقم الجلوس: <strong>${s.seat || 'غير محدد'}</strong></div>
+        </div>
+        <div class="qr-placeholder">QR CODE<br/>${s.id}</div>
+      `;
+      document.getElementById('idCardModal').classList.add('open');
+    }
+
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+    function showToast(msg) {
+      const el = document.createElement('div');
+      el.className = 'toast';
+      el.textContent = msg;
+      document.getElementById('toastContainer').appendChild(el);
+      setTimeout(() => el.remove(), 3500);
+    }
+
+    document.getElementById('searchInput').addEventListener('input', renderTable);
+    document.getElementById('controlRoleToggle').addEventListener('change', renderTable);
+    document.getElementById('themeToggle').addEventListener('click', () => {
+      document.body.classList.toggle('dark');
+      document.getElementById('themeToggle').textContent = document.body.classList.contains('dark') ? '☀️' : '🌙';
+    });
+
+    renderPills();
+    renderTable();
+  </script>
+</body>
+</html>
