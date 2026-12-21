@@ -171,9 +171,9 @@ function getBgImageForFace(face: CertFace): string {
   const cached = cloudAssets.getAsset('cert_template', `overlay_${face}`);
   if (cached?.dataUrl) return cached.dataUrl;
   if (face === 'cover') {
-    return customBgImages.cover || '/assets/cert-overlay-p2.png';
+    return customBgImages.cover || `${import.meta.env.BASE_URL}assets/cert-overlay-p2.png`;
   }
-  return customBgImages.inner || '/assets/cert-overlay-p1.png';
+  return customBgImages.inner || `${import.meta.env.BASE_URL}assets/cert-overlay-p1.png`;
 }
 
 function getActiveStudents(): CertStudentInput[] {
