@@ -30,7 +30,7 @@ async function requestAuthorizationCode({ clientId, state, nonce, verifier, chal
     let timeout;
     const server = http.createServer((request, response) => {
       const callback = new URL(request.url || '/', redirectUri || 'http://127.0.0.1');
-      if (request.method !== 'GET' || callback.pathname !== '/oauth2/callback') {
+      if (request.method !== 'GET' || callback.pathname !== '/') {
         response.writeHead(404); response.end('Not found'); return;
       }
       const code = callback.searchParams.get('code');
@@ -60,7 +60,7 @@ async function requestAuthorizationCode({ clientId, state, nonce, verifier, chal
     server.listen(0, '127.0.0.1', async () => {
       const address = server.address();
       if (!address || typeof address === 'string') { finish(new Error('تعذر تشغيل قناة تسجيل الدخول المحلية.')); return; }
-      redirectUri = 'http://127.0.0.1:' + address.port + '/oauth2/callback';
+      redirectUri = 'http://127.0.0.1:' + address.port;
       const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
       url.searchParams.set('client_id', clientId);
       url.searchParams.set('redirect_uri', redirectUri);
