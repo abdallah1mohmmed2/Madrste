@@ -1,5 +1,7 @@
 import {
+  GoogleAuthProvider,
   onAuthStateChanged,
+  signInWithCredential,
   signInWithPopup,
   signOut,
   type User,
@@ -850,7 +852,16 @@ class CloudSyncService {
 
   async signInWithGoogle(): Promise<{ ok: boolean; error?: string }> {
     try {
-      await signInWithPopup(auth, googleProvider);
+      if (typeof window !== 'undefined' && window.madrasatiDesktop) {
+        const desktopResult = await window.madrasatiDesktop.signInWithGoogle();
+        if (!desktopResult.idToken) {
+          throw new Error(desktopResult.error || 'تعذر إكمال تسجيل الدخول عبر متصفح النظام.');
+        }
+        const credential = GoogleAuthProvider.credential(desktopResult.idToken);
+        await signInWithCredential(auth, credential);
+      } else {
+        await signInWithPopup(auth, googleProvider);
+      }
       return { ok: true };
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'تعذر تسجيل الدخول بحساب Google';
