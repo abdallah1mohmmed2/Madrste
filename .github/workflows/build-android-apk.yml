@@ -92,7 +92,7 @@ jobs:
           android {
               signingConfigs {
                   release {
-                      storeFile file(System.getenv('ANDROID_KEYSTORE_PATH'))
+                      storeFile file('release-key.jks')
                       storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
                       keyAlias System.getenv('ANDROID_KEY_ALIAS')
                       keyPassword System.getenv('ANDROID_KEY_PASSWORD')
@@ -124,10 +124,9 @@ jobs:
           test -n "$ANDROID_KEY_PASSWORD"
           test -n "$ANDROID_KEYSTORE_PASSWORD"
           test -n "$ANDROID_KEYSTORE_BASE64"
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/madrasati-release.jks"
-          chmod 600 "$RUNNER_TEMP/madrasati-release.jks"
-          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/madrasati-release.jks" >> "$GITHUB_ENV"
-          keytool -list -v -keystore "$RUNNER_TEMP/madrasati-release.jks" -alias "$ANDROID_KEY_ALIAS" -storepass "$ANDROID_KEYSTORE_PASSWORD" -keypass "$ANDROID_KEY_PASSWORD" > "$RUNNER_TEMP/key-info.txt"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/release-key.jks
+          chmod 600 android/app/release-key.jks
+          keytool -list -v -keystore android/app/release-key.jks -alias "$ANDROID_KEY_ALIAS" -storepass "$ANDROID_KEYSTORE_PASSWORD" -keypass "$ANDROID_KEY_PASSWORD" > "$RUNNER_TEMP/key-info.txt"
           python3 - <<'PY'
           import os, re
           data = open(os.path.join(os.environ["RUNNER_TEMP"], "key-info.txt")).read()
@@ -149,8 +148,6 @@ jobs:
 
       - name: Build Debug and signed Release APKs
         working-directory: android
-        env:
-          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/madrasati-release.jks
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleDebug assembleRelease
