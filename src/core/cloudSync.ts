@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core';
+import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import {
   GoogleAuthProvider,
   onAuthStateChanged,
@@ -859,6 +861,16 @@ class CloudSyncService {
         }
         const credential = GoogleAuthProvider.credential(desktopResult.idToken);
         await signInWithCredential(auth, credential);
+      } else if (Capacitor.isNativePlatform()) {
+        // Use the native Google account picker, then bridge its ID token into
+        // Firebase JS Auth so Firestore and the rest of the web app share the session.
+        const nativeResult = await FirebaseAuthentication.signInWithGoogle();
+        const idToken = nativeResult.credential?.idToken;
+        if (!idToken) {
+          throw new Error('لم تُرجع خدمة Google رمز تسجيل الدخول. تحقق من إعداد OAuth وبصمة SHA-1.');
+        }
+        const credential = GoogleAuthProvider.credential(idToken);
+        await signInWithCredential(auth, credential);
       } else {
         await signInWithPopup(auth, googleProvider);
       }
@@ -875,6 +887,9 @@ class CloudSyncService {
   async logOut(): Promise<void> {
     this.clearTimers();
     this.retryAttempt = 0;
+    if (Capacitor.isNativePlatform()) {
+      await FirebaseAuthentication.signOut();
+    }
     await signOut(auth);
   }
 
