@@ -1,5 +1,9 @@
+import { Capacitor } from '@capacitor/core';
+import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import {
+  GoogleAuthProvider,
   onAuthStateChanged,
+  signInWithCredential,
   signInWithPopup,
   signOut,
   type User,
@@ -850,7 +854,16 @@ class CloudSyncService {
 
   async signInWithGoogle(): Promise<{ ok: boolean; error?: string }> {
     try {
-      await signInWithPopup(auth, googleProvider);
+      if (Capacitor.isNativePlatform()) {
+        const nativeResult = await FirebaseAuthentication.signInWithGoogle();
+        const idToken = nativeResult.credential?.idToken;
+        if (!idToken) {
+          throw new Error('لم تُرجع خدمة Google رمز تسجيل الدخول. تحقق من إعداد OAuth وبصمة SHA-1.');
+        }
+        await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
+      } else {
+        await signInWithPopup(auth, googleProvider);
+      }
       return { ok: true };
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'تعذر تسجيل الدخول بحساب Google';
