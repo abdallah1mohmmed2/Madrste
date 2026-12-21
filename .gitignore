@@ -20,3 +20,6 @@ temp/
 *.swp
 *.swo
 
+# Electron desktop build outputs and generated OAuth configuration
+release/
+electron/config.json
