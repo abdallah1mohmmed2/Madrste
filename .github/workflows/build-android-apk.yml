@@ -70,7 +70,7 @@ jobs:
               marker = "ext {"
               if marker not in text:
                   raise SystemExit("Could not locate ext block in android/variables.gradle")
-              text = text.replace(marker, marker + "\\n    rgcfaIncludeGoogle = true", 1)
+              text = text.replace(marker, marker + "\n    rgcfaIncludeGoogle = true", 1)
               variables.write_text(text)
 
           root_gradle = Path("android/build.gradle")
@@ -80,7 +80,7 @@ jobs:
                   raise SystemExit("Could not locate dependencies block in android/build.gradle")
               root = root.replace(
                   "dependencies {",
-                  "dependencies {\\n        classpath 'com.google.gms:google-services:4.4.2'",
+                  "dependencies {\n        classpath 'com.google.gms:google-services:4.4.2'",
                   1,
               )
               root_gradle.write_text(root)
@@ -88,7 +88,7 @@ jobs:
           app_gradle = Path("android/app/build.gradle")
           app = app_gradle.read_text()
           if "com.google.gms.google-services" not in app:
-              app += "\\napply plugin: 'com.google.gms.google-services'\\n"
+              app += "\napply plugin: 'com.google.gms.google-services'\n"
           signing = """
           android {
               signingConfigs {
@@ -107,7 +107,7 @@ jobs:
           }
           """
           if "ANDROID_KEYSTORE_PATH" not in app:
-              app += "\\n" + signing
+              app += "\n" + signing
           app_gradle.write_text(app)
           PY
 
