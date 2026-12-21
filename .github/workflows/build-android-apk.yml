@@ -92,7 +92,7 @@ jobs:
           android {
               signingConfigs {
                   release {
-                      storeFile file('release-key.jks')
+                      storeFile rootProject.file('app/release-key.jks')
                       storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
                       keyAlias System.getenv('ANDROID_KEY_ALIAS')
                       keyPassword System.getenv('ANDROID_KEY_PASSWORD')
@@ -105,7 +105,7 @@ jobs:
               }
           }
           """
-          if "ANDROID_KEYSTORE_PATH" not in app:
+          if "storeFile rootProject.file('app/release-key.jks')" not in app:
               app += "\n" + signing
           app_gradle.write_text(app)
           PY
@@ -149,6 +149,8 @@ jobs:
       - name: Build Debug and signed Release APKs
         working-directory: android
         run: |
+          test -s app/release-key.jks
+          grep -n "storeFile" app/build.gradle
           chmod +x gradlew
           ./gradlew --no-daemon assembleDebug assembleRelease
 
