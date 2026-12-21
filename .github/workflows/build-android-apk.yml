@@ -63,25 +63,25 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
 
           variables = Path("android/variables.gradle")
           text = variables.read_text()
           if "rgcfaIncludeGoogle" not in text:
-              match = re.search(r"ext\\s*\\{", text)
-              if not match:
+              marker = "ext {"
+              if marker not in text:
                   raise SystemExit("Could not locate ext block in android/variables.gradle")
-              text = text[:match.end()] + "\\n    rgcfaIncludeGoogle = true" + text[match.end():]
+              text = text.replace(marker, marker + "\\n    rgcfaIncludeGoogle = true", 1)
               variables.write_text(text)
 
           root_gradle = Path("android/build.gradle")
           root = root_gradle.read_text()
           if "com.google.gms:google-services" not in root:
-              root = re.sub(
-                  r"(dependencies\\s*\\{)",
-                  r"\\1\\n        classpath 'com.google.gms:google-services:4.4.2'",
-                  root,
-                  count=1,
+              if "dependencies {" not in root:
+                  raise SystemExit("Could not locate dependencies block in android/build.gradle")
+              root = root.replace(
+                  "dependencies {",
+                  "dependencies {\\n        classpath 'com.google.gms:google-services:4.4.2'",
+                  1,
               )
               root_gradle.write_text(root)
 
