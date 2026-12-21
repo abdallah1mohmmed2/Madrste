@@ -7,7 +7,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-exe-\${{ github.ref }}
+  group: windows-exe-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -15,7 +15,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     env:
-      GOOGLE_DESKTOP_CLIENT_ID: \${{ vars.GOOGLE_DESKTOP_CLIENT_ID }}
+      GOOGLE_DESKTOP_CLIENT_ID: ${{ vars.GOOGLE_DESKTOP_CLIENT_ID }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
