@@ -1,28 +1,74 @@
-# إعداد إصدار Windows مستقل
+# بناء نسخة Windows بصيغة EXE
 
-## الوضع الحالي
+## المسار المعتمد
 
-المشروع حالياً تطبيق ويب Vite/React مع PWA. لا يحتوي المستودع على مشروع Windows أصلي أو إعداد Electron/Tauri أو حزمة MSIX. نجاح بناء الويب أو APK لا ينشئ ملف Windows.
+تمت إضافة غلاف Electron إلى المشروع الحالي بدلاً من إنشاء تطبيق منفصل أو تحويل المشروع إلى PWA/MSIX فقط. يستخدم برنامج Windows نفس واجهة React/Vite ونفس Firebase/Firestore، مع إبقاء نسخة الويب وPWA وAndroid كما هي.
 
-## المسار المقترح
+نوع الملف الناتج: **NSIS Setup EXE لنظام Windows x64**. هذا ملف تثبيت عادي، وليس نسخة Portable ولا ملف MSIX.
 
-لأن التطبيق يعتمد على Firebase Authentication وFirestore، ولأن تسجيل Google الحالي يستخدم `signInWithPopup`، فإن المسار الأقل تغييراً هو حزمة PWA بصيغة MSIX عبر PWABuilder بعد نشر التطبيق على عنوان HTTPS ثابت.
+## ما أُضيف إلى المستودع
 
-هذا ينتج حزمة Windows قابلة للتثبيت، لكنه يظل عميلاً لتطبيق ويب مستضافاً؛ لا يحول Firestore إلى قاعدة بيانات محلية ولا يضمن العمل دون اتصال.
+- `electron/main.cjs`: نافذة Electron وإدارة تسجيل الدخول.
+- `electron/preload.cjs`: جسر محدود وآمن بين الواجهة والعملية الرئيسية.
+- تسجيل Google لنسخة Windows عبر متصفح النظام الافتراضي، وليس نافذة تسجيل دخول مضمّنة.
+- تدفق OAuth لتطبيق Desktop باستخدام Authorization Code + PKCE، مع state وnonce والتحقق من بيانات ID token قبل تمريره إلى Firebase.
+- `npm run build:desktop`: بناء ملفات الواجهة بمسارات نسبية وتعطيل Service Worker في نسخة سطح المكتب فقط.
+- `.github/workflows/build-windows-exe.yml`: بناء Windows يدوي عبر GitHub Actions ورفع ملف التثبيت كـ Artifact.
+- `scripts/write-desktop-config.mjs`: إدراج معرّف OAuth العام في الحزمة أثناء البناء؛ لا يُضمّن Client Secret.
 
-## ما يلزم قبل إنشاء MSIX
+## إعداد Google OAuth المطلوب قبل أول بناء
 
-1. عنوان الإنتاج HTTPS النهائي للتطبيق (ليس عنوان preview مؤقتاً).
-2. التأكد من أن manifest وservice worker يعملان من نفس النطاق.
-3. إضافة النطاق النهائي إلى Firebase Authentication > Authorized domains.
-4. اختبار تسجيل Google من داخل حزمة Windows نفسها. لا يكفي نجاح تسجيل الدخول من Edge؛ بعض تدفقات OAuth لا تعمل في WebView المضمّن.
-5. اختبار الطباعة، تنزيل ملفات PDF/Excel، اختيار الملفات، فتح الروابط، تحديث التطبيق، وسلوك التخزين.
-6. إنتاج MSIX وتوقيعه بشهادة موثوقة، أو توضيح للمستخدم طريقة تثبيت حزمة غير موقعة إذا كان هذا هو المطلوب.
+يلزم إنشاء OAuth Client منفصل لنسخة سطح المكتب:
 
-## لماذا لم أضف Electron الآن؟
+1. افتح Google Cloud Console للمشروع المرتبط بتطبيق Firebase الحالي.
+2. انتقل إلى APIs & Services ثم Credentials.
+3. أنشئ OAuth client ID من النوع **Desktop app**، وليس Web application أو Android.
+4. تأكد من تفعيل Google كمزوّد تسجيل دخول في Firebase Authentication.
+5. من مستودع GitHub افتح Settings ثم Secrets and variables ثم Actions ثم Variables.
+6. أضف Repository variable بالاسم `GOOGLE_DESKTOP_CLIENT_ID`، وضع فيه Client ID الذي ينتهي بـ `.apps.googleusercontent.com`.
 
-إضافة Electron وحدها قد تنتج EXE، لكنها لا تحل مصادقة Google. Google قد يمنع OAuth داخل متصفح مضمّن، ولذلك فإن إضافة غلاف دون تصميم تدفق OAuth مناسب قد تنتج برنامجاً يفتح لكنه لا يسمح للمستخدم بتسجيل الدخول. لا ينبغي استبدال تسجيل الدخول الحالي أو تغيير بنية المصادقة قبل اختبار المسار المقصود.
+معرّف Client ID ليس كلمة مرور ولا Client Secret؛ لا تضع أي Client Secret في التطبيق أو المستودع. لا يحتاج تطبيق Desktop إلى Client Secret.
 
-## المطلوب لإكمال البناء
+## تشغيل بناء EXE
 
-زوّدنا بعنوان HTTPS النهائي المنشور للتطبيق. بعد تأكيده يمكن إعداد حزمة MSIX عبر PWABuilder، وتشغيل اختبار مصادقة Google داخل الحزمة، ثم إضافة خطوات بناء Windows إلى GitHub Actions. لا يُنصح بإصدار EXE/MSIX للمستخدمين قبل نجاح هذه الاختبارات.
+بعد حفظ متغير GitHub:
+
+1. افتح تبويب Actions في المستودع.
+2. اختر **Build Windows EXE**.
+3. اضغط Run workflow على الفرع `fix/android-build-and-ci-2026-12-21`.
+4. ينتظر التشغيل نجاح تثبيت الاعتماديات والاختبارات وفحص TypeScript وبناء الواجهة ثم بناء NSIS.
+5. نزّل Artifact باسم `madrasati-windows-installer`، وستجد داخله ملف `.exe`.
+
+إذا لم يُضف متغير OAuth أو كان غير صحيح، يتوقف التشغيل مبكراً برسالة واضحة بدلاً من إنتاج EXE يبدو جاهزاً لكنه لا يستطيع تسجيل الدخول.
+
+## تشغيل محلي من Windows
+
+من PowerShell بعد تثبيت Node.js 24:
+
+```powershell
+npm install --legacy-peer-deps
+$env:GOOGLE_DESKTOP_CLIENT_ID = "YOUR_DESKTOP_CLIENT_ID.apps.googleusercontent.com"
+node scripts/write-desktop-config.mjs
+npm run desktop:dev
+```
+
+ولإنتاج المثبّت محلياً:
+
+```powershell
+npm run desktop:build
+```
+
+## الأمان وحدود الإصدار الأول
+
+- يفتح تسجيل Google في متصفح Windows الافتراضي ويعود إلى خادم محلي مؤقت على loopback.
+- يستخدم OAuth PKCE ولا يحتوي على Client Secret.
+- نافذة التطبيق تعمل مع `contextIsolation` و`sandbox` و`nodeIntegration: false`.
+- لا يتم حفظ Google ID token في ملف إعدادات التطبيق؛ يُمرّر إلى Firebase لتسجيل الدخول.
+- ملفات إعداد OAuth المولّدة وملفات البناء مستثناة من Git.
+- يبقى Firestore سحابياً؛ هذا الإصدار لا يحوّل قاعدة البيانات إلى قاعدة محلية مستقلة.
+- لم تتم إضافة توقيع رقمي للمثبّت. قد يعرض Windows SmartScreen تحذيراً حتى يتم توقيع التطبيق بشهادة Code Signing مناسبة.
+- يجب اختبار تسجيل Google فعلياً على Windows بعد إعداد OAuth؛ نجاح بناء EXE وحده لا يثبت نجاح المصادقة أو الطباعة أو التصدير.
+
+## الحفاظ على المنصات الأخرى
+
+بناء Electron يستخدم `--mode desktop` فقط. لا يغيّر إعدادات بناء الويب الافتراضية أو Android، ولا يغيّر فرع `main`.
