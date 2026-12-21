@@ -1,27 +1,35 @@
 import {
   BUILT_IN_CERT_TEMPLATES,
   CERT_FIELD_LABELS,
+  applyCertUploadPreset,
   buildAppreciationPrintCss,
   buildAppreciationStandaloneHtml,
   buildStaffCertRecipients,
   buildStudentCertRecipients,
+  computeSnappedCertCoords,
   createDefaultCertText,
   createDefaultFieldLayouts,
   getCertPageDimensionsMm,
+  isSafeCertImageSrc,
   renderAppreciationCertHtml,
   resolveCertPrintQueue,
   type AnyCertTemplate,
   type CertAudience,
+  type CertBgFit,
   type CertFieldKey,
   type CertFieldLayout,
   type CertOrientation,
+  type CertPhotoShape,
   type CertPrintSortMode,
   type CertRecipient,
   type CertTextAlign,
   type CertTextContent,
+  type CertUploadPreset,
   type CustomCertTemplate,
 } from '../core/appreciationCertsEngine';
 import { cloudAssets, compressImageFileToDataUrl } from '../core/cloudAssets';
+import { canWriteAssetKind } from '../core/cloudAssetsLogic';
+import { cloudSync } from '../core/cloudSync';
 import { icon } from '../core/icons';
 import { escapeHtml } from '../core/logic';
 import { downloadPdfDocument, printHtmlDocument, triggerBlobDownload } from '../core/printEngine';
@@ -33,7 +41,22 @@ const CUSTOM_TPL_STORAGE_KEY = 'ys_appreciation_templates_v1';
 
 interface StoredAppreciationPrefs {
   customTemplates: CustomCertTemplate[];
+  recipientPhotos?: Record<string, string>;
 }
+
+const SHORT_FIELD_LABELS: Record<CertFieldKey, string> = {
+  header: 'الترويسة',
+  title: 'العنوان',
+  subtitle: 'المناسبة',
+  recipientLabel: 'التقديم',
+  recipientName: 'الاسم',
+  recipientMeta: 'الصف/التخصص',
+  body: 'النص',
+  date: 'التاريخ',
+  sigRight: 'توقيع يمين',
+  sigLeft: 'توقيع يسار',
+  recipientPhoto: 'صورة المكرَّم',
+};
 
 function loadPrefs(): StoredAppreciationPrefs {
   try {
@@ -41,13 +64,19 @@ function loadPrefs(): StoredAppreciationPrefs {
     if (raw) {
       const parsed = JSON.parse(raw) as StoredAppreciationPrefs;
       if (parsed && Array.isArray(parsed.customTemplates)) {
-        return parsed;
+        return {
+          customTemplates: parsed.customTemplates,
+          recipientPhotos:
+            parsed.recipientPhotos && typeof parsed.recipientPhotos === 'object'
+              ? parsed.recipientPhotos
+              : {},
+        };
       }
     }
   } catch {
     // ignore corrupted storage
   }
-  return { customTemplates: [] };
+  return { customTemplates: [], recipientPhotos: {} };
 }
 
 function savePrefs(p: StoredAppreciationPrefs): boolean {
@@ -73,6 +102,7 @@ export async function pushCustomCertTemplatesToCloud(): Promise<{ ok: boolean; u
         audienceHint: tpl.audienceHint,
         orientation: tpl.orientation,
         printBackground: tpl.printBackground,
+        bgFit: tpl.bgFit || 'contain',
         fields: tpl.fields,
         createdAt: tpl.createdAt,
       },
@@ -94,6 +124,8 @@ export async function pullCustomCertTemplatesFromCloud(): Promise<{ ok: boolean;
   for (const rec of cloudTpls) {
     if (!rec.targetId || !rec.dataUrl) continue;
     const m = (rec.meta || {}) as Record<string, unknown>;
+    const bgFit: CertBgFit =
+      m.bgFit === 'cover' || m.bgFit === 'fill' || m.bgFit === 'contain' ? m.bgFit : 'contain';
     const rebuilt: CustomCertTemplate = {
       id: rec.targetId,
       kind: 'custom',
@@ -105,6 +137,7 @@ export async function pullCustomCertTemplatesFromCloud(): Promise<{ ok: boolean;
       orientation: m.orientation === 'portrait' ? 'portrait' : 'landscape',
       imageDataUrl: rec.dataUrl,
       printBackground: typeof m.printBackground === 'boolean' ? m.printBackground : true,
+      bgFit,
       fields:
         m.fields && typeof m.fields === 'object'
           ? (m.fields as CustomCertTemplate['fields'])
@@ -131,6 +164,8 @@ let selectedFieldKey: CertFieldKey = 'recipientName';
 let settingsOpen = true;
 let previewZoom: 'fit' | '0.65' | '0.85' | '1' = 'fit';
 let bgOpacity = 1;
+let showGuides = false;
+let snapToCenter = true;
 let orientationOverride: CertOrientation | null = null;
 let certSortBy: CertPrintSortMode = 'default';
 let certLimitCount = 0; // 0 = all selected
@@ -142,8 +177,10 @@ let textByAudience: Partial<Record<CertAudience, CertTextContent>> = {};
 let fieldsCache: Record<string, Record<CertFieldKey, CertFieldLayout>> = {};
 
 let activeDragCleanup: (() => void) | null = null;
+let activeKeyCleanup: (() => void) | null = null;
 let activePrintCleanup: (() => void) | null = null;
 let activePrintTimer: number | null = null;
+let cloudPersistTimer: number | null = null;
 let unregisterCleanup: (() => void) | null = null;
 
 function disposeDrag() {
@@ -166,10 +203,80 @@ function disposePrint() {
 
 function disposeResources() {
   disposeDrag();
+  if (activeKeyCleanup) {
+    activeKeyCleanup();
+    activeKeyCleanup = null;
+  }
+  if (cloudPersistTimer !== null) {
+    window.clearTimeout(cloudPersistTimer);
+    cloudPersistTimer = null;
+  }
   disposePrint();
   const staleStyle = document.getElementById('ys-appreciation-cert-style');
   if (staleStyle) staleStyle.remove();
   unregisterCleanup = null;
+}
+
+function getRecipientPhotoUrl(r: CertRecipient): string {
+  const localMap = prefs.recipientPhotos || {};
+  if (localMap[r.id]) return isSafeCertImageSrc(localMap[r.id]);
+  if (r.photoDataUrl) return isSafeCertImageSrc(r.photoDataUrl);
+  if (r.id.startsWith('manual-')) return '';
+  const asset =
+    r.audience === 'student'
+      ? cloudAssets.getAsset('student_photo', r.id)
+      : cloudAssets.getAsset('teacher_doc', `cert_photo_${r.id}`);
+  return isSafeCertImageSrc(asset?.dataUrl);
+}
+
+function buildRecipientPhotoMap(pool: CertRecipient[]): Record<string, string> {
+  const map: Record<string, string> = {};
+  for (const r of pool) {
+    const src = getRecipientPhotoUrl(r);
+    if (src) map[r.id] = src;
+  }
+  return map;
+}
+
+async function saveRecipientPhoto(r: CertRecipient, dataUrl: string): Promise<string> {
+  if (!prefs.recipientPhotos) prefs.recipientPhotos = {};
+  prefs.recipientPhotos[r.id] = dataUrl;
+  const savedLocal = savePrefs(prefs);
+
+  let synced = false;
+  if (!r.id.startsWith('manual-')) {
+    const role = cloudSync.snapshot.activeRole;
+    const kind = r.audience === 'student' ? 'student_photo' : 'teacher_doc';
+    const targetId = r.audience === 'student' ? r.id : `cert_photo_${r.id}`;
+    if (cloudSync.snapshot.user && canWriteAssetKind(role, kind)) {
+      const res = await cloudAssets.putAsset({
+        kind,
+        targetId,
+        fileName: `${r.name}.jpg`,
+        dataUrl,
+        meta: { source: 'appreciation_cert', name: r.name },
+      });
+      synced = res.ok && Boolean(res.synced);
+    }
+  }
+  if (synced) return 'تم حفظ صورة المكرَّم ومزامنتها سحابياً بنجاح.';
+  if (savedLocal) return 'تم حفظ صورة المكرَّم على هذا الجهاز بنجاح.';
+  return 'تمت إضافة صورة المكرَّم لهذه الجلسة (مساحة المتصفح ممتلئة).';
+}
+
+async function deleteRecipientPhoto(r: CertRecipient): Promise<void> {
+  if (prefs.recipientPhotos) {
+    delete prefs.recipientPhotos[r.id];
+    savePrefs(prefs);
+  }
+  if (!r.id.startsWith('manual-')) {
+    const role = cloudSync.snapshot.activeRole;
+    const kind = r.audience === 'student' ? 'student_photo' : 'teacher_doc';
+    const targetId = r.audience === 'student' ? r.id : `cert_photo_${r.id}`;
+    if (cloudSync.snapshot.user && canWriteAssetKind(role, kind)) {
+      await cloudAssets.deleteAsset(kind, targetId);
+    }
+  }
 }
 
 function getAllTemplates(): AnyCertTemplate[] {
@@ -298,6 +405,30 @@ function compressUploadedImage(file: File): Promise<string> {
   });
 }
 
+function syncCustomTemplateToCloudDebounced(tpl: CustomCertTemplate) {
+  if (cloudPersistTimer !== null) {
+    window.clearTimeout(cloudPersistTimer);
+  }
+  cloudPersistTimer = window.setTimeout(() => {
+    cloudPersistTimer = null;
+    void cloudAssets.putAsset({
+      kind: 'cert_template',
+      targetId: tpl.id,
+      fileName: `${tpl.name}.jpg`,
+      dataUrl: tpl.imageDataUrl,
+      meta: {
+        name: tpl.name,
+        audienceHint: tpl.audienceHint,
+        orientation: tpl.orientation,
+        printBackground: tpl.printBackground,
+        bgFit: tpl.bgFit || 'contain',
+        fields: tpl.fields,
+        createdAt: tpl.createdAt,
+      },
+    });
+  }, 650);
+}
+
 function persistCustomTemplateFields(tpl: AnyCertTemplate, fieldKey: CertFieldKey, patch: Partial<CertFieldLayout>) {
   if (tpl.kind !== 'custom') return;
   const idx = prefs.customTemplates.findIndex((c) => c.id === tpl.id);
@@ -305,39 +436,33 @@ function persistCustomTemplateFields(tpl: AnyCertTemplate, fieldKey: CertFieldKe
   const existing = prefs.customTemplates[idx];
   const nextFields = { ...(existing.fields || {}) };
   nextFields[fieldKey] = { ...(nextFields[fieldKey] || {}), ...patch };
-  prefs.customTemplates[idx] = { ...existing, fields: nextFields };
+  const updated: CustomCertTemplate = { ...existing, fields: nextFields };
+  prefs.customTemplates[idx] = updated;
   savePrefs(prefs);
-  void cloudAssets.putAsset({
-    kind: 'cert_template',
-    targetId: existing.id,
-    fileName: `${existing.name}.jpg`,
-    dataUrl: existing.imageDataUrl,
-    meta: {
-      name: existing.name,
-      audienceHint: existing.audienceHint,
-      orientation: existing.orientation,
-      printBackground: existing.printBackground,
-      fields: nextFields,
-      createdAt: existing.createdAt,
-    },
-  });
+  syncCustomTemplateToCloudDebounced(updated);
 }
 
 function applyStageZoom(host: HTMLElement, orientation: CertOrientation) {
   const stage = host.querySelector('#ac-stage-canvas') as HTMLElement | null;
-  const inner = host.querySelector('#ac-stage-inner') as HTMLElement | null;
-  if (!stage || !inner) return;
-  if (previewZoom !== 'fit') {
-    (inner.style as unknown as { zoom: string }).zoom = previewZoom;
-    return;
-  }
+  const scaleBox = host.querySelector('#ac-scale-stage') as HTMLElement | null;
+  const inner = host.querySelector('#ac-live-sheet-wrap') as HTMLElement | null;
+  if (!stage || !scaleBox || !inner) return;
   const { w, h } = getCertPageDimensionsMm(orientation);
-  const naturalW = (w / 25.4) * 96 + 24;
-  const naturalH = (h / 25.4) * 96 + 24;
-  const availW = Math.max(320, stage.clientWidth - 48);
-  const availH = Math.max(420, Math.min(720, window.innerHeight - 180));
-  const scale = Math.max(0.42, Math.min(0.92, availW / naturalW, availH / naturalH));
-  (inner.style as unknown as { zoom: string }).zoom = scale.toFixed(3);
+  const naturalW = (w / 25.4) * 96;
+  const naturalH = (h / 25.4) * 96;
+  let scale = 1;
+  if (previewZoom === 'fit') {
+    const availW = Math.max(280, stage.clientWidth - 40);
+    const availH = Math.max(380, Math.min(720, window.innerHeight - 190));
+    scale = Math.max(0.32, Math.min(0.95, availW / naturalW, availH / naturalH));
+  } else {
+    scale = Number(previewZoom) || 0.85;
+  }
+  scaleBox.style.width = `${Math.round(naturalW * scale)}px`;
+  scaleBox.style.height = `${Math.round(naturalH * scale)}px`;
+  inner.style.width = `${Math.round(naturalW)}px`;
+  inner.style.height = `${Math.round(naturalH)}px`;
+  inner.style.transform = `scale(${scale.toFixed(4)})`;
 }
 
 function openUploadTemplateModal(host: HTMLElement, onAfterPrint?: (summary: string) => void) {
@@ -369,11 +494,32 @@ function openUploadTemplateModal(host: HTMLElement, onAfterPrint?: (summary: str
             </select>
           </div>
         </div>
-        <div class="form-field">
-          <label for="ac-up-file">صورة القالب الفارغ (PNG / JPG / WebP)</label>
-          <input id="ac-up-file" class="ctrl" type="file" accept="image/*" style="padding-top: 6px;" />
-          <span class="ac-token-hint">يُضغط القالب تلقائياً ليعمل بسرعة وبجودة طباعة عالية داخل المتصفح.</span>
+        <div class="form-grid">
+          <div class="form-field">
+            <label for="ac-up-bgfit">احتواء الصورة داخل A4</label>
+            <select id="ac-up-bgfit" class="ctrl">
+              <option value="contain" selected>احتواء كامل بدون قص الحواف (موصى به)</option>
+              <option value="fill">تمديد لملء الورقة بالكامل</option>
+              <option value="cover">ملء مع قص الزوائد</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="ac-up-preset">توزيع النصوص بعد الرفع</label>
+            <select id="ac-up-preset" class="ctrl">
+              <option value="preprinted" selected>تصميم جاهز (إظهار الاسم والصف والنص فقط)</option>
+              <option value="full">قالب فارغ (إظهار جميع الحقول)</option>
+            </select>
+          </div>
         </div>
+        <div class="form-field">
+          <label for="ac-up-file">صورة القالب (PNG / JPG / WebP)</label>
+          <input id="ac-up-file" class="ctrl" type="file" accept="image/*" style="padding-top: 6px;" />
+          <span class="ac-token-hint">بعد الحفظ سيتم فتح شبكة المحاذاة تلقائياً لتسحب النصوص وصورة الشخص بدقة فوق القالب.</span>
+        </div>
+        <label class="ot-toggle-label">
+          <input type="checkbox" id="ac-up-enable-photo" />
+          <span>إظهار موضع صورة المكرَّم (الطالب / المعلم) مباشرة على الشهادة</span>
+        </label>
         <label class="ot-toggle-label">
           <input type="checkbox" id="ac-up-print-bg" checked />
           <span>طباعة صورة الخلفية مع النصوص (أزل التحديد إذا كنت تطبع على ورق شهادة جاهز في الطابعة)</span>
@@ -381,7 +527,7 @@ function openUploadTemplateModal(host: HTMLElement, onAfterPrint?: (summary: str
         <div id="ac-up-preview" style="display:none; border: 1px solid var(--border-hairline); border-radius: 8px; overflow: hidden; max-height: 220px; background: #f8fafc; align-items: center; justify-content: center;"></div>
         <div style="display: flex; justify-content: flex-end; gap: 8px; padding-top: 6px;">
           <button type="button" class="btn" id="ac-up-cancel">إلغاء</button>
-          <button type="button" class="btn btn-primary" id="ac-up-save" disabled>حفظ واستخدام القالب</button>
+          <button type="button" class="btn btn-primary" id="ac-up-save" disabled>حفظ وضبط أماكن النصوص</button>
         </div>
       </div>
     `
@@ -391,6 +537,9 @@ function openUploadTemplateModal(host: HTMLElement, onAfterPrint?: (summary: str
   const nameInput = document.getElementById('ac-up-name') as HTMLInputElement | null;
   const orientSelect = document.getElementById('ac-up-orient') as HTMLSelectElement | null;
   const audSelect = document.getElementById('ac-up-audience') as HTMLSelectElement | null;
+  const bgFitSelect = document.getElementById('ac-up-bgfit') as HTMLSelectElement | null;
+  const presetSelect = document.getElementById('ac-up-preset') as HTMLSelectElement | null;
+  const enablePhotoInput = document.getElementById('ac-up-enable-photo') as HTMLInputElement | null;
   const printBgInput = document.getElementById('ac-up-print-bg') as HTMLInputElement | null;
   const previewEl = document.getElementById('ac-up-preview') as HTMLElement | null;
   const saveBtn = document.getElementById('ac-up-save') as HTMLButtonElement | null;
@@ -434,14 +583,27 @@ function openUploadTemplateModal(host: HTMLElement, onAfterPrint?: (summary: str
 
   saveBtn?.addEventListener('click', () => {
     if (!pendingDataUrl) return;
+    const orientation = (orientSelect?.value as CertOrientation) || detectedOrientation;
+    const preset = (presetSelect?.value as CertUploadPreset) || 'preprinted';
+    const initialFields = applyCertUploadPreset(orientation, preset);
+    if (enablePhotoInput?.checked) {
+      const base = createDefaultFieldLayouts(orientation);
+      initialFields.recipientPhoto = {
+        ...(initialFields.recipientPhoto || base.recipientPhoto),
+        visible: true,
+      };
+    }
+
     const newTpl: CustomCertTemplate = {
       id: `custom-${Date.now()}`,
       kind: 'custom',
       name: (nameInput?.value || '').trim() || 'قالب شهادة مخصص',
       audienceHint: (audSelect?.value as CustomCertTemplate['audienceHint']) || 'both',
-      orientation: (orientSelect?.value as CertOrientation) || detectedOrientation,
+      orientation,
       imageDataUrl: pendingDataUrl,
       printBackground: printBgInput ? printBgInput.checked : true,
+      bgFit: (bgFitSelect?.value as CertBgFit) || 'contain',
+      fields: Object.keys(initialFields).length > 0 ? initialFields : undefined,
       createdAt: new Date().toISOString(),
     };
     prefs.customTemplates.unshift(newTpl);
@@ -457,6 +619,8 @@ function openUploadTemplateModal(host: HTMLElement, onAfterPrint?: (summary: str
           audienceHint: newTpl.audienceHint,
           orientation: newTpl.orientation,
           printBackground: newTpl.printBackground,
+          bgFit: newTpl.bgFit,
+          fields: newTpl.fields,
           createdAt: newTpl.createdAt,
         },
       })
@@ -470,13 +634,19 @@ function openUploadTemplateModal(host: HTMLElement, onAfterPrint?: (summary: str
     }
     selectedTemplateId = newTpl.id;
     orientationOverride = null;
+    showGuides = true;
+    snapToCenter = true;
+    selectedFieldKey = enablePhotoInput?.checked ? 'recipientPhoto' : 'recipientName';
     if (newTpl.audienceHint === 'student' || newTpl.audienceHint === 'teacher') {
       audience = newTpl.audienceHint;
       selectedRecipientIdx = 0;
     }
     closeModal();
-    showToast(`تم رفع وحفظ قالب "${newTpl.name}" بنجاح`);
+    showToast('تم رفع القالب وتفعيل شبكة المحاذاة — اسحب النصوص أو الصورة مباشرة لضبط مواضعها.');
     renderAppreciationCertsWorkspace(host, onAfterPrint);
+    window.setTimeout(() => {
+      document.getElementById('ac-stage-canvas')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 120);
   });
 }
 
@@ -497,6 +667,7 @@ function printCertificatesBatch(
   const printBg = tpl.kind === 'custom' ? tpl.printBackground : true;
   ensureLiveStyles(tpl.orientation, printBg);
 
+  const recipientPhotoMap = buildRecipientPhotoMap(recipients);
   const bodyHtml = recipients
     .map((r) =>
       renderAppreciationCertHtml({
@@ -508,6 +679,7 @@ function printCertificatesBatch(
         academicYear: s.schoolCalendar.academicYearLabel || '2026 - 2027م',
         interactive: false,
         bgOpacity: 1,
+        recipientPhotoMap,
       })
     )
     .join('');
@@ -584,6 +756,8 @@ export function renderAppreciationCertsWorkspace(
   const fields = getOrCreateFields(tpl);
   const text = getOrCreateText(audience);
   const selField = fields[selectedFieldKey] || fields.recipientName;
+  const isPhotoSelected = selectedFieldKey === 'recipientPhoto';
+  const currentPhotoSrc = getRecipientPhotoUrl(currentRecipient);
   const allTemplates = getAllTemplates();
   const orientLabel = tpl.orientation === 'landscape' ? 'A4 أفقي' : 'A4 عمودي';
 
@@ -591,12 +765,13 @@ export function renderAppreciationCertsWorkspace(
     template: tpl,
     fields,
     text,
-    recipient: currentRecipient,
+    recipient: { ...currentRecipient, photoDataUrl: currentPhotoSrc || undefined },
     schoolName,
     academicYear,
     interactive: true,
     selectedField: selectedFieldKey,
     bgOpacity,
+    showGuides,
   });
 
   host.innerHTML = `
@@ -760,9 +935,35 @@ export function renderAppreciationCertsWorkspace(
               </div>
             </div>
 
+            <div class="form-field">
+              <label>صورة المكرَّم الحالي (${escapeHtml(currentRecipient.name)})</label>
+              <div class="ac-photo-box">
+                <div class="ac-photo-thumb">
+                  ${currentPhotoSrc ? `<img src="${escapeHtml(currentPhotoSrc)}" alt="${escapeHtml(currentRecipient.name)}" />` : `<span>بدون</span>`}
+                </div>
+                <div class="ac-photo-actions">
+                  <label class="btn btn-sm btn-primary" for="ac-person-photo-input" style="cursor:pointer;">
+                    ${icon('upload', 13)}
+                    <span>${currentPhotoSrc ? 'تغيير الصورة' : 'إضافة صورة للشخص'}</span>
+                  </label>
+                  <input type="file" id="ac-person-photo-input" accept="image/jpeg,image/png,image/webp" style="display:none;" />
+                  ${currentPhotoSrc ? `<button type="button" class="btn btn-sm" id="ac-person-photo-del" style="color:var(--danger);">حذف</button>` : ''}
+                </div>
+              </div>
+              <span class="ac-token-hint">تُحفظ صور الطلاب تلقائياً في ملفاتهم السحابية عند توفر الصلاحية.</span>
+            </div>
+
             ${
               tpl.kind === 'custom'
                 ? `
+              <div class="form-field">
+                <label for="ac-bg-fit">طريقة ملاءمة القالب المرفوع</label>
+                <select id="ac-bg-fit" class="ctrl">
+                  <option value="contain" ${(tpl.bgFit || 'contain') === 'contain' ? 'selected' : ''}>احتواء كامل بدون قص الحواف</option>
+                  <option value="fill" ${tpl.bgFit === 'fill' ? 'selected' : ''}>تمديد لملء ورقة A4</option>
+                  <option value="cover" ${tpl.bgFit === 'cover' ? 'selected' : ''}>ملء كامل مع قص الزوائد</option>
+                </select>
+              </div>
               <label class="ot-toggle-label">
                 <input type="checkbox" id="ac-print-bg" ${tpl.printBackground ? 'checked' : ''} />
                 <span>طباعة صورة الخلفية المرفوعة مع النصوص</span>
@@ -818,15 +1019,27 @@ export function renderAppreciationCertsWorkspace(
             </div>
           </div>
 
-          <!-- Column 3: Field Coordinates & Style -->
+          <!-- Column 3: Field Coordinates, Quick Visibility Chips & Photo Style -->
           <div class="ot-settings-col">
             <div class="ot-col-head">
-              <span class="ot-col-title">تحريك وتنسيق الحقل (أو اسحبه مباشرة)</span>
+              <span class="ot-col-title">تحريك وتنسيق العناصر (سحب مباشر / أسهم)</span>
               <button type="button" class="btn btn-sm" id="ac-reset-layout">إعادة التوزيع</button>
             </div>
 
+            <div class="ac-field-chips" role="group" aria-label="اختيار وإظهار عناصر الشهادة">
+              ${(Object.keys(fields) as CertFieldKey[])
+                .map((k) => {
+                  const f = fields[k];
+                  return `<span class="ac-field-chip ${k === selectedFieldKey ? 'selected' : ''} ${f.visible ? '' : 'hidden-field'}">
+                    <button type="button" class="ac-field-chip-sel" data-ac-chip-sel="${k}">${escapeHtml(SHORT_FIELD_LABELS[k])}</button>
+                    <button type="button" class="ac-field-chip-eye" data-ac-chip-eye="${k}" title="${f.visible ? 'إخفاء الحقل' : 'إظهار الحقل'}">${f.visible ? '✓' : '○'}</button>
+                  </span>`;
+                })
+                .join('')}
+            </div>
+
             <div class="form-field">
-              <label for="ac-field-select">الحقل المحدد</label>
+              <label for="ac-field-select">العنصر المحدد</label>
               <select id="ac-field-select" class="ctrl">
                 ${(Object.keys(fields) as CertFieldKey[])
                   .map(
@@ -846,49 +1059,109 @@ export function renderAppreciationCertsWorkspace(
                 <label for="ac-f-y">رأسي Y%</label>
                 <input id="ac-f-y" type="number" min="4" max="96" step="0.5" class="ctrl tabular-nums" value="${selField.yPct}" />
               </div>
-              <div class="form-field">
-                <label for="ac-f-size">الخط (pt)</label>
-                <input id="ac-f-size" type="number" min="7" max="44" step="0.5" class="ctrl tabular-nums" value="${selField.fontSizePt}" />
-              </div>
+              ${
+                isPhotoSelected
+                  ? `
+                <div class="form-field">
+                  <label for="ac-f-width">حجم الصورة (%)</label>
+                  <input id="ac-f-width" type="number" min="6" max="45" step="0.5" class="ctrl tabular-nums" value="${selField.widthPct}" />
+                </div>
+              `
+                  : `
+                <div class="form-field">
+                  <label for="ac-f-size">الخط (pt)</label>
+                  <input id="ac-f-size" type="number" min="7" max="44" step="0.5" class="ctrl tabular-nums" value="${selField.fontSizePt}" />
+                </div>
+              `
+              }
             </div>
 
-            <div class="form-grid">
-              <div class="form-field">
-                <label for="ac-f-width">عرض الصندوق (%)</label>
-                <input id="ac-f-width" type="number" min="15" max="96" step="1" class="ctrl tabular-nums" value="${selField.widthPct}" />
-              </div>
-              <div class="form-field">
-                <label for="ac-f-align">المحاذاة</label>
-                <select id="ac-f-align" class="ctrl">
-                  <option value="center" ${selField.align === 'center' ? 'selected' : ''}>توسيط</option>
-                  <option value="right" ${selField.align === 'right' ? 'selected' : ''}>يمين</option>
-                  <option value="left" ${selField.align === 'left' ? 'selected' : ''}>يسار</option>
-                </select>
-              </div>
+            <div class="ac-nudge-row" aria-label="تحريك دقيق للعنصر">
+              <button type="button" class="btn btn-sm" data-ac-nudge="0,-0.5" title="للأعلى">↑</button>
+              <button type="button" class="btn btn-sm" data-ac-nudge="0,0.5" title="للأسفل">↓</button>
+              <button type="button" class="btn btn-sm" data-ac-nudge="0.5,0" title="لليمين">→</button>
+              <button type="button" class="btn btn-sm" data-ac-nudge="-0.5,0" title="لليسار">←</button>
+              <button type="button" class="btn btn-sm" id="ac-center-x-btn">توسيط أفقي</button>
+              <button type="button" class="btn btn-sm" id="ac-center-y-btn">توسيط رأسي</button>
             </div>
 
-            <div class="form-field">
-              <label for="ac-f-color">لون النص</label>
-              <div class="ac-color-row">
-                <input id="ac-f-color" type="color" class="ac-color-input" value="${selField.color}" />
-                <label class="ot-toggle-label">
-                  <input type="checkbox" id="ac-f-bold" ${selField.bold ? 'checked' : ''} />
-                  <span>خط عريض</span>
-                </label>
-                <label class="ot-toggle-label">
-                  <input type="checkbox" id="ac-f-visible" ${selField.visible ? 'checked' : ''} />
-                  <span>إظهار الحقل</span>
-                </label>
+            ${
+              isPhotoSelected
+                ? `
+              <div class="form-grid">
+                <div class="form-field">
+                  <label for="ac-p-shape">شكل إطار الصورة</label>
+                  <select id="ac-p-shape" class="ctrl">
+                    <option value="rounded" ${(selField.photoShape || 'rounded') === 'rounded' ? 'selected' : ''}>زوايا ناعمة</option>
+                    <option value="circle" ${selField.photoShape === 'circle' ? 'selected' : ''}>دائري</option>
+                    <option value="square" ${selField.photoShape === 'square' ? 'selected' : ''}>مربع</option>
+                    <option value="portrait" ${selField.photoShape === 'portrait' ? 'selected' : ''}>بورتريه (3:4)</option>
+                  </select>
+                </div>
+                <div class="form-field">
+                  <label for="ac-p-borderw">سُمك الإطار (px)</label>
+                  <input id="ac-p-borderw" type="number" min="1" max="10" step="1" class="ctrl tabular-nums" value="${selField.photoBorderWidthPx ?? 3}" />
+                </div>
               </div>
-            </div>
+              <div class="form-field">
+                <label for="ac-f-color">لون الإطار</label>
+                <div class="ac-color-row">
+                  <input id="ac-f-color" type="color" class="ac-color-input" value="${selField.color}" />
+                  <label class="ot-toggle-label">
+                    <input type="checkbox" id="ac-f-bold" ${selField.bold ? 'checked' : ''} />
+                    <span>إظهار الإطار</span>
+                  </label>
+                  <label class="ot-toggle-label">
+                    <input type="checkbox" id="ac-f-visible" ${selField.visible ? 'checked' : ''} />
+                    <span>إظهار الصورة</span>
+                  </label>
+                </div>
+              </div>
+            `
+                : `
+              <div class="form-grid">
+                <div class="form-field">
+                  <label for="ac-f-width">عرض الصندوق (%)</label>
+                  <input id="ac-f-width" type="number" min="12" max="96" step="1" class="ctrl tabular-nums" value="${selField.widthPct}" />
+                </div>
+                <div class="form-field">
+                  <label for="ac-f-align">المحاذاة</label>
+                  <select id="ac-f-align" class="ctrl">
+                    <option value="center" ${selField.align === 'center' ? 'selected' : ''}>توسيط</option>
+                    <option value="right" ${selField.align === 'right' ? 'selected' : ''}>يمين</option>
+                    <option value="left" ${selField.align === 'left' ? 'selected' : ''}>يسار</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-field">
+                <label for="ac-f-color">لون النص</label>
+                <div class="ac-color-row">
+                  <input id="ac-f-color" type="color" class="ac-color-input" value="${selField.color}" />
+                  <label class="ot-toggle-label">
+                    <input type="checkbox" id="ac-f-bold" ${selField.bold ? 'checked' : ''} />
+                    <span>خط عريض</span>
+                  </label>
+                  <label class="ot-toggle-label">
+                    <input type="checkbox" id="ac-f-visible" ${selField.visible ? 'checked' : ''} />
+                    <span>إظهار الحقل</span>
+                  </label>
+                </div>
+              </div>
+            `
+            }
           </div>
         </div>
 
-        <!-- Zoom Toolbar -->
-        <div class="ot-stage-toolbar ys-no-print">
-          <span class="meta-line">
-            <span>انقر على أي نص داخل الشهادة واسحبه بالفأرة لتعديل موضعه بحرية</span>
-          </span>
+        <!-- Zoom & Guides Toolbar -->
+        <div class="ot-stage-toolbar ys-no-print" style="flex-wrap: wrap; gap: 8px;">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span class="meta-line">
+              <span>اسحب أي نص أو صورة مباشرة، أو اسحب النقطة الزرقاء لتغيير الحجم، أو استخدم أسهم لوحة المفاتيح</span>
+            </span>
+            <button type="button" class="btn btn-sm ${showGuides ? 'btn-primary' : ''}" id="ac-toggle-guides">شبكة المحاذاة</button>
+            <button type="button" class="btn btn-sm ${snapToCenter ? 'btn-primary' : ''}" id="ac-toggle-snap">انجذاب للمنتصف</button>
+          </div>
           <div class="segmented" role="group" aria-label="تكبير الشهادة">
             ${(
               [
@@ -911,7 +1184,7 @@ export function renderAppreciationCertsWorkspace(
 
         <!-- Preview Canvas -->
         <div class="ot-stage-canvas" id="ac-stage-canvas">
-          <div class="ot-stage-inner" id="ac-stage-inner">
+          <div class="ac-scale-stage" id="ac-scale-stage">
             <div class="ac-sheet-shadow" id="ac-live-sheet-wrap">${previewHtml}</div>
           </div>
         </div>
@@ -1252,14 +1525,81 @@ export function renderAppreciationCertsWorkspace(
     const label = host.querySelector('label[for="ac-bg-opacity"]');
     if (label) label.textContent = `شفافية الخلفية (${Math.round(bgOpacity * 100)}%)`;
   });
+  document.getElementById('ac-bg-fit')?.addEventListener('change', (e) => {
+    if (tpl.kind !== 'custom') return;
+    const bgFit = (e.target as HTMLSelectElement).value as CertBgFit;
+    const idx = prefs.customTemplates.findIndex((c) => c.id === tpl.id);
+    if (idx >= 0) {
+      const updated = { ...prefs.customTemplates[idx], bgFit };
+      prefs.customTemplates[idx] = updated;
+      savePrefs(prefs);
+      syncCustomTemplateToCloudDebounced(updated);
+    }
+    renderAppreciationCertsWorkspace(host, onAfterPrint);
+  });
   document.getElementById('ac-print-bg')?.addEventListener('change', (e) => {
     if (tpl.kind !== 'custom') return;
     const checked = (e.target as HTMLInputElement).checked;
     const idx = prefs.customTemplates.findIndex((c) => c.id === tpl.id);
     if (idx >= 0) {
-      prefs.customTemplates[idx] = { ...prefs.customTemplates[idx], printBackground: checked };
+      const updated = { ...prefs.customTemplates[idx], printBackground: checked };
+      prefs.customTemplates[idx] = updated;
       savePrefs(prefs);
+      syncCustomTemplateToCloudDebounced(updated);
     }
+    renderAppreciationCertsWorkspace(host, onAfterPrint);
+  });
+
+  // Guides & snap toggles
+  document.getElementById('ac-toggle-guides')?.addEventListener('click', () => {
+    showGuides = !showGuides;
+    renderAppreciationCertsWorkspace(host, onAfterPrint);
+  });
+  document.getElementById('ac-toggle-snap')?.addEventListener('click', () => {
+    snapToCenter = !snapToCenter;
+    const btn = document.getElementById('ac-toggle-snap');
+    btn?.classList.toggle('btn-primary', snapToCenter);
+    showToast(snapToCenter ? 'تم تفعيل الانجذاب التلقائي للمنتصف.' : 'تم تعطيل الانجذاب التلقائي.');
+  });
+
+  // Auto-fetch recipient cloud photo if missing locally
+  if (!currentPhotoSrc && !currentRecipient.id.startsWith('manual-') && cloudSync.snapshot.user) {
+    const kind = currentRecipient.audience === 'student' ? 'student_photo' : 'teacher_doc';
+    const targetId = currentRecipient.audience === 'student' ? currentRecipient.id : `cert_photo_${currentRecipient.id}`;
+    void cloudAssets.fetchAssetFromCloud(kind, targetId).then((remote) => {
+      if (remote?.dataUrl) {
+        updatePreviewInPlace();
+        const thumb = host.querySelector('.ac-photo-thumb');
+        if (thumb) {
+          thumb.innerHTML = `<img src="${escapeHtml(remote.dataUrl)}" alt="${escapeHtml(currentRecipient.name)}" />`;
+        }
+      }
+    });
+  }
+
+  // Recipient photo upload/delete
+  document.getElementById('ac-person-photo-input')?.addEventListener('change', async (e) => {
+    const file = (e.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await compressImageFileToDataUrl(file, {
+        maxEdge: 640,
+        maxBytes: 180_000,
+        initialQuality: 0.84,
+      });
+      const msg = await saveRecipientPhoto(currentRecipient, compressed.dataUrl);
+      fields.recipientPhoto = { ...fields.recipientPhoto, visible: true };
+      persistCustomTemplateFields(tpl, 'recipientPhoto', { visible: true });
+      selectedFieldKey = 'recipientPhoto';
+      showToast(`${msg} يمكنك الآن سحبها وتغيير حجمها على الشهادة.`);
+      renderAppreciationCertsWorkspace(host, onAfterPrint);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'تعذر تحميل صورة الشخص.');
+    }
+  });
+  document.getElementById('ac-person-photo-del')?.addEventListener('click', async () => {
+    await deleteRecipientPhoto(currentRecipient);
+    showToast('تم حذف صورة المكرَّم.');
     renderAppreciationCertsWorkspace(host, onAfterPrint);
   });
 
@@ -1267,16 +1607,18 @@ export function renderAppreciationCertsWorkspace(
   const updatePreviewInPlace = () => {
     const wrap = document.getElementById('ac-live-sheet-wrap');
     if (!wrap) return;
+    const latestPhoto = getRecipientPhotoUrl(currentRecipient);
     wrap.innerHTML = renderAppreciationCertHtml({
       template: tpl,
       fields,
       text,
-      recipient: currentRecipient,
+      recipient: { ...currentRecipient, photoDataUrl: latestPhoto || undefined },
       schoolName,
       academicYear,
       interactive: true,
       selectedField: selectedFieldKey,
       bgOpacity,
+      showGuides,
     });
     bindDragHandlers();
   };
@@ -1301,6 +1643,24 @@ export function renderAppreciationCertsWorkspace(
     renderAppreciationCertsWorkspace(host, onAfterPrint);
   });
 
+  // Quick field chips
+  host.querySelectorAll<HTMLButtonElement>('[data-ac-chip-sel]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectedFieldKey = btn.dataset.acChipSel as CertFieldKey;
+      renderAppreciationCertsWorkspace(host, onAfterPrint);
+    });
+  });
+  host.querySelectorAll<HTMLButtonElement>('[data-ac-chip-eye]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const k = btn.dataset.acChipEye as CertFieldKey;
+      const nextVis = !fields[k].visible;
+      fields[k] = { ...fields[k], visible: nextVis };
+      persistCustomTemplateFields(tpl, k, { visible: nextVis });
+      if (nextVis) selectedFieldKey = k;
+      renderAppreciationCertsWorkspace(host, onAfterPrint);
+    });
+  });
+
   // Field controls
   document.getElementById('ac-field-select')?.addEventListener('change', (e) => {
     selectedFieldKey = (e.target as HTMLSelectElement).value as CertFieldKey;
@@ -1314,17 +1674,20 @@ export function renderAppreciationCertsWorkspace(
   };
 
   document.getElementById('ac-f-x')?.addEventListener('input', (e) =>
-    patchSelectedField({ xPct: Number((e.target as HTMLInputElement).value) || 50 })
+    patchSelectedField({ xPct: Math.max(4, Math.min(96, Number((e.target as HTMLInputElement).value) || 50)) })
   );
   document.getElementById('ac-f-y')?.addEventListener('input', (e) =>
-    patchSelectedField({ yPct: Number((e.target as HTMLInputElement).value) || 50 })
+    patchSelectedField({ yPct: Math.max(4, Math.min(96, Number((e.target as HTMLInputElement).value) || 50)) })
   );
   document.getElementById('ac-f-size')?.addEventListener('input', (e) =>
-    patchSelectedField({ fontSizePt: Number((e.target as HTMLInputElement).value) || 12 })
+    patchSelectedField({ fontSizePt: Math.max(7, Math.min(44, Number((e.target as HTMLInputElement).value) || 12)) })
   );
-  document.getElementById('ac-f-width')?.addEventListener('input', (e) =>
-    patchSelectedField({ widthPct: Number((e.target as HTMLInputElement).value) || 60 })
-  );
+  document.getElementById('ac-f-width')?.addEventListener('input', (e) => {
+    const minW = selectedFieldKey === 'recipientPhoto' ? 6 : 12;
+    const maxW = selectedFieldKey === 'recipientPhoto' ? 45 : 96;
+    const val = Number((e.target as HTMLInputElement).value) || minW;
+    patchSelectedField({ widthPct: Math.max(minW, Math.min(maxW, val)) });
+  });
   document.getElementById('ac-f-align')?.addEventListener('change', (e) =>
     patchSelectedField({ align: (e.target as HTMLSelectElement).value as CertTextAlign })
   );
@@ -1334,9 +1697,44 @@ export function renderAppreciationCertsWorkspace(
   document.getElementById('ac-f-bold')?.addEventListener('change', (e) =>
     patchSelectedField({ bold: (e.target as HTMLInputElement).checked })
   );
-  document.getElementById('ac-f-visible')?.addEventListener('change', (e) =>
-    patchSelectedField({ visible: (e.target as HTMLInputElement).checked })
+  document.getElementById('ac-f-visible')?.addEventListener('change', (e) => {
+    patchSelectedField({ visible: (e.target as HTMLInputElement).checked });
+    renderAppreciationCertsWorkspace(host, onAfterPrint);
+  });
+  document.getElementById('ac-p-shape')?.addEventListener('change', (e) =>
+    patchSelectedField({ photoShape: (e.target as HTMLSelectElement).value as CertPhotoShape })
   );
+  document.getElementById('ac-p-borderw')?.addEventListener('input', (e) =>
+    patchSelectedField({ photoBorderWidthPx: Math.max(1, Math.min(10, Number((e.target as HTMLInputElement).value) || 3)) })
+  );
+
+  // Nudge & quick centering buttons
+  const syncCoordInputs = (k: CertFieldKey) => {
+    const fx = document.getElementById('ac-f-x') as HTMLInputElement | null;
+    const fy = document.getElementById('ac-f-y') as HTMLInputElement | null;
+    const fw = document.getElementById('ac-f-width') as HTMLInputElement | null;
+    if (fx) fx.value = String(fields[k].xPct);
+    if (fy) fy.value = String(fields[k].yPct);
+    if (fw) fw.value = String(fields[k].widthPct);
+  };
+
+  host.querySelectorAll<HTMLButtonElement>('[data-ac-nudge]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const [dx, dy] = (btn.dataset.acNudge || '0,0').split(',').map(Number);
+      const nextX = Math.round(Math.max(4, Math.min(96, fields[selectedFieldKey].xPct + dx)) * 2) / 2;
+      const nextY = Math.round(Math.max(4, Math.min(96, fields[selectedFieldKey].yPct + dy)) * 2) / 2;
+      patchSelectedField({ xPct: nextX, yPct: nextY });
+      syncCoordInputs(selectedFieldKey);
+    });
+  });
+  document.getElementById('ac-center-x-btn')?.addEventListener('click', () => {
+    patchSelectedField({ xPct: 50 });
+    syncCoordInputs(selectedFieldKey);
+  });
+  document.getElementById('ac-center-y-btn')?.addEventListener('click', () => {
+    patchSelectedField({ yPct: 50 });
+    syncCoordInputs(selectedFieldKey);
+  });
 
   document.getElementById('ac-reset-layout')?.addEventListener('click', () => {
     const cacheKey = `${tpl.id}__${tpl.orientation}`;
@@ -1344,8 +1742,10 @@ export function renderAppreciationCertsWorkspace(
     if (tpl.kind === 'custom') {
       const idx = prefs.customTemplates.findIndex((c) => c.id === tpl.id);
       if (idx >= 0) {
-        prefs.customTemplates[idx] = { ...prefs.customTemplates[idx], fields: undefined };
+        const updated = { ...prefs.customTemplates[idx], fields: undefined };
+        prefs.customTemplates[idx] = updated;
         savePrefs(prefs);
+        syncCustomTemplateToCloudDebounced(updated);
       }
     }
     showToast('تمت إعادة توزيع الحقول للموضع الافتراضي.');
@@ -1358,7 +1758,7 @@ export function renderAppreciationCertsWorkspace(
       tpl,
       fields,
       text,
-      [currentRecipient],
+      [{ ...currentRecipient, photoDataUrl: getRecipientPhotoUrl(currentRecipient) || undefined }],
       `شهادة تقدير: ${currentRecipient.name} · ${tpl.name}`,
       onAfterPrint
     );
@@ -1384,6 +1784,7 @@ export function renderAppreciationCertsWorkspace(
     btn.textContent = 'جاري تجهيز PDF...';
     const printBg = tpl.kind === 'custom' ? tpl.printBackground : true;
     try {
+      const photoMap = buildRecipientPhotoMap(printQueue.expanded);
       const bodyHtml = printQueue.expanded
         .map((r) =>
           renderAppreciationCertHtml({
@@ -1395,6 +1796,7 @@ export function renderAppreciationCertsWorkspace(
             academicYear,
             interactive: false,
             bgOpacity: 1,
+            recipientPhotoMap: photoMap,
           })
         )
         .join('');
@@ -1423,8 +1825,9 @@ export function renderAppreciationCertsWorkspace(
       showToast('اختر اسماً واحداً على الأقل أولاً.');
       return;
     }
+    const photoMap = buildRecipientPhotoMap(printQueue.expanded);
     const html = buildAppreciationStandaloneHtml(
-      { template: tpl, fields, text, schoolName, academicYear },
+      { template: tpl, fields, text, schoolName, academicYear, recipientPhotoMap: photoMap },
       printQueue.expanded,
       `شهادات تقديرية - ${tpl.name}`
     );
@@ -1435,46 +1838,72 @@ export function renderAppreciationCertsWorkspace(
     showToast(`تم تنزيل ${printQueue.expanded.length} شهادة بصيغة HTML.`);
   });
 
-  // Drag & drop positioning directly on the certificate canvas
+  // Keyboard arrow-key nudging
+  if (activeKeyCleanup) {
+    activeKeyCleanup();
+    activeKeyCleanup = null;
+  }
+  const onKeyDown = (e: KeyboardEvent) => {
+    const active = document.activeElement;
+    if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT')) {
+      return;
+    }
+    if (!host.isConnected || !host.querySelector('#ac-live-sheet-wrap')) return;
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown' && e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const step = e.shiftKey ? 2 : 0.5;
+    let dx = 0;
+    let dy = 0;
+    if (e.key === 'ArrowLeft') dx = -step;
+    if (e.key === 'ArrowRight') dx = step;
+    if (e.key === 'ArrowUp') dy = -step;
+    if (e.key === 'ArrowDown') dy = step;
+    const f = fields[selectedFieldKey];
+    const nextX = Math.round(Math.max(4, Math.min(96, f.xPct + dx)) * 2) / 2;
+    const nextY = Math.round(Math.max(4, Math.min(96, f.yPct + dy)) * 2) / 2;
+    fields[selectedFieldKey] = { ...f, xPct: nextX, yPct: nextY };
+    const el = host.querySelector<HTMLElement>(`#ac-live-sheet-wrap [data-ac-field="${selectedFieldKey}"]`);
+    if (el) {
+      el.style.left = `${nextX}%`;
+      el.style.top = `${nextY}%`;
+    }
+    syncCoordInputs(selectedFieldKey);
+    persistCustomTemplateFields(tpl, selectedFieldKey, { xPct: nextX, yPct: nextY });
+  };
+  window.addEventListener('keydown', onKeyDown);
+  activeKeyCleanup = () => window.removeEventListener('keydown', onKeyDown);
+
+  // Drag & resize positioning directly on the certificate canvas
   const bindDragHandlers = () => {
     disposeDrag();
     const sheet = host.querySelector('#ac-live-sheet-wrap .ac-sheet') as HTMLElement | null;
     if (!sheet) return;
 
+    let mode: 'move' | 'resize' | null = null;
     let draggingKey: CertFieldKey | null = null;
     let draggedEl: HTMLElement | null = null;
     let sheetRect: DOMRect | null = null;
+    let moved = false;
+
+    const setSnapLines = (sx: boolean, sy: boolean) => {
+      sheet.querySelector('#ac-snap-line-x')?.classList.toggle('active', sx);
+      sheet.querySelector('#ac-snap-line-y')?.classList.toggle('active', sy);
+    };
 
     const onPointerDown = (e: PointerEvent) => {
+      const resizeHandle = (e.target as HTMLElement).closest<HTMLElement>('[data-ac-resize]');
       const target = (e.target as HTMLElement).closest<HTMLElement>('[data-ac-field]');
       if (!target) return;
       const k = target.dataset.acField as CertFieldKey;
+      mode = resizeHandle ? 'resize' : 'move';
       draggingKey = k;
       draggedEl = target;
-      selectedFieldKey = k;
       sheetRect = sheet.getBoundingClientRect();
+      moved = false;
 
-      host.querySelectorAll('#ac-live-sheet-wrap [data-ac-field]').forEach((el) => {
-        el.classList.toggle('selected', (el as HTMLElement).dataset.acField === k);
-      });
-      const selEl = document.getElementById('ac-field-select') as HTMLSelectElement | null;
-      if (selEl) selEl.value = k;
-      const fx = document.getElementById('ac-f-x') as HTMLInputElement | null;
-      const fy = document.getElementById('ac-f-y') as HTMLInputElement | null;
-      const fsz = document.getElementById('ac-f-size') as HTMLInputElement | null;
-      const fw = document.getElementById('ac-f-width') as HTMLInputElement | null;
-      const fal = document.getElementById('ac-f-align') as HTMLSelectElement | null;
-      const fco = document.getElementById('ac-f-color') as HTMLInputElement | null;
-      const fbo = document.getElementById('ac-f-bold') as HTMLInputElement | null;
-      const fvi = document.getElementById('ac-f-visible') as HTMLInputElement | null;
-      if (fx) fx.value = String(fields[k].xPct);
-      if (fy) fy.value = String(fields[k].yPct);
-      if (fsz) fsz.value = String(fields[k].fontSizePt);
-      if (fw) fw.value = String(fields[k].widthPct);
-      if (fal) fal.value = fields[k].align;
-      if (fco) fco.value = fields[k].color;
-      if (fbo) fbo.checked = fields[k].bold;
-      if (fvi) fvi.checked = fields[k].visible;
+      if (selectedFieldKey !== k) {
+        selectedFieldKey = k;
+      }
 
       e.preventDefault();
       try {
@@ -1485,28 +1914,54 @@ export function renderAppreciationCertsWorkspace(
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      if (!draggingKey || !draggedEl || !sheetRect || sheetRect.width === 0 || sheetRect.height === 0) return;
-      const xPct = Math.round(Math.max(4, Math.min(96, ((e.clientX - sheetRect.left) / sheetRect.width) * 100)) * 2) / 2;
-      const yPct = Math.round(Math.max(4, Math.min(96, ((e.clientY - sheetRect.top) / sheetRect.height) * 100)) * 2) / 2;
-      draggedEl.style.left = `${xPct}%`;
-      draggedEl.style.top = `${yPct}%`;
-      fields[draggingKey] = { ...fields[draggingKey], xPct, yPct };
-      const fx = document.getElementById('ac-f-x') as HTMLInputElement | null;
-      const fy = document.getElementById('ac-f-y') as HTMLInputElement | null;
-      if (fx) fx.value = String(xPct);
-      if (fy) fy.value = String(yPct);
+      if (!mode || !draggingKey || !draggedEl || !sheetRect || sheetRect.width === 0 || sheetRect.height === 0) return;
+      moved = true;
+
+      if (mode === 'move') {
+        const rawX = ((e.clientX - sheetRect.left) / sheetRect.width) * 100;
+        const rawY = ((e.clientY - sheetRect.top) / sheetRect.height) * 100;
+        const snapped = computeSnappedCertCoords(rawX, rawY, snapToCenter);
+        draggedEl.style.left = `${snapped.xPct}%`;
+        draggedEl.style.top = `${snapped.yPct}%`;
+        fields[draggingKey] = { ...fields[draggingKey], xPct: snapped.xPct, yPct: snapped.yPct };
+        setSnapLines(snapped.snappedX, snapped.snappedY);
+        syncCoordInputs(draggingKey);
+      } else if (mode === 'resize') {
+        const f = fields[draggingKey];
+        const centerX = sheetRect.left + (f.xPct / 100) * sheetRect.width;
+        const halfDist = Math.abs(e.clientX - centerX);
+        const minW = draggingKey === 'recipientPhoto' ? 6 : 12;
+        const maxW = draggingKey === 'recipientPhoto' ? 45 : 96;
+        const nextW = Math.round(Math.max(minW, Math.min(maxW, (halfDist * 2 / sheetRect.width) * 100)) * 2) / 2;
+        draggedEl.style.width = `${nextW}%`;
+        fields[draggingKey] = { ...f, widthPct: nextW };
+        syncCoordInputs(draggingKey);
+      }
     };
 
     const onPointerUp = () => {
-      if (draggingKey) {
-        persistCustomTemplateFields(tpl, draggingKey, {
-          xPct: fields[draggingKey].xPct,
-          yPct: fields[draggingKey].yPct,
-        });
-      }
+      if (!mode || !draggingKey) return;
+      setSnapLines(false, false);
+      const finishedKey = draggingKey;
+      const finishedMode = mode;
+      mode = null;
       draggingKey = null;
       draggedEl = null;
       sheetRect = null;
+
+      if (moved) {
+        if (finishedMode === 'move') {
+          persistCustomTemplateFields(tpl, finishedKey, {
+            xPct: fields[finishedKey].xPct,
+            yPct: fields[finishedKey].yPct,
+          });
+        } else {
+          persistCustomTemplateFields(tpl, finishedKey, {
+            widthPct: fields[finishedKey].widthPct,
+          });
+        }
+      }
+      renderAppreciationCertsWorkspace(host, onAfterPrint);
     };
 
     sheet.addEventListener('pointerdown', onPointerDown);

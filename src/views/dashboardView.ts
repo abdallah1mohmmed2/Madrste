@@ -110,7 +110,7 @@ export function renderDashboardView(container: HTMLElement) {
 
   container.innerHTML = `
     <!-- Context Bar (Role, Term, Scope, Offline Sync) -->
-    <section class="surface-card" style="padding: 14px 18px;">
+    <section class="surface-card">
       <div class="toolbar">
         <div>
           <strong style="font-size: var(--text-base);">${escapeHtml(roleInfo.name)}</strong>
@@ -147,12 +147,9 @@ export function renderDashboardView(container: HTMLElement) {
     </section>
 
     <!-- Separated Student Summary Block -->
-    <section class="surface-card" style="padding: 16px 18px;">
-      <div class="section-head" style="margin-bottom: 12px;">
-        <div>
-          <h2 class="section-title">${icon('students', 17)} ملخص شؤون الطلاب</h2>
-          <div class="meta-line"><span>بيانات الطلاب والحضور والدرجات والذمم المالية بمعزل عن الكادر التعليمي</span></div>
-        </div>
+    <section class="surface-card">
+      <div class="section-head">
+        <h2 class="section-title">${icon('students', 15)} ملخص شؤون الطلاب</h2>
         <button type="button" class="btn btn-sm btn-primary" data-nav="students">فتح سجل الطلاب</button>
       </div>
       <div class="bento-kpi">
@@ -203,12 +200,9 @@ export function renderDashboardView(container: HTMLElement) {
     </section>
 
     <!-- Separated Teachers & Staff Summary Block -->
-    <section class="surface-card" style="padding: 16px 18px;">
-      <div class="section-head" style="margin-bottom: 12px;">
-        <div>
-          <h2 class="section-title">${icon('staff', 17)} ملخص شؤون المدرسين والكادر</h2>
-          <div class="meta-line"><span>بيانات المعلمين والموظفين والأنصبة والحصص الجارية مستقلة عن بيانات الطلاب</span></div>
-        </div>
+    <section class="surface-card">
+      <div class="section-head">
+        <h2 class="section-title">${icon('staff', 15)} ملخص شؤون المدرسين والكادر</h2>
         <div class="toolbar-group">
           <button type="button" class="btn btn-sm" data-nav="staffAttendance">حضور وأداء المدرسين</button>
           <button type="button" class="btn btn-sm" data-nav="staffTimetable">الجدول الأسبوعي</button>
@@ -438,12 +432,12 @@ export function renderDashboardView(container: HTMLElement) {
           <button type="button" class="btn btn-sm" data-nav="audit">السجل الكامل</button>
         </div>
 
-        <div class="bento-equal-2" style="gap: 8px;">
+        <div class="bento-equal-2" style="gap: 6px;">
           ${quickActions
             .map(
               (qa) => `
-            <button type="button" class="btn" data-nav="${qa.route}" style="justify-content: flex-start;">
-              ${icon(qa.iconName, 16)}
+            <button type="button" class="btn btn-sm" data-nav="${qa.route}" style="justify-content: flex-start;">
+              ${icon(qa.iconName, 14)}
               <span>${escapeHtml(qa.label)}</span>
             </button>
           `

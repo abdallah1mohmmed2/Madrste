@@ -1,21 +1,70 @@
+import { icon } from '../core/icons';
 import { CURRENCY_SYMBOLS, EXEMPTION_CATEGORY_LABELS, calcAccountSummary, escapeHtml } from '../core/logic';
-import { downloadPdfDocument, printHtmlDocument } from '../core/printEngine';
+import {
+  buildOfficialFooterHtml,
+  buildOfficialHeaderHtml,
+  downloadPdfDocument,
+  printHtmlDocument,
+} from '../core/printEngine';
+import { openQuickEntryModal } from '../core/quickEntryModal';
 import { closeModal, openModal, showToast } from '../core/shell';
 import { store } from '../core/store';
 import type { CurrencyCode } from '../core/types';
+import {
+  bindCommunityContributionsEvents,
+  renderCommunityContributionsPanelHtml,
+} from './communityContributionsPanel';
 
-let activeTab: 'ledger' | 'donors' = 'ledger';
+let activeTab: 'ledger' | 'contributions' | 'donors' = 'ledger';
 let viewMode: 'students' | 'families' = 'students';
 let dirFilter: 'all' | 'alayh' | 'lahu' | 'zero' = 'all';
 let searchQuery = '';
+let activeFinOutsideHandler: ((e: MouseEvent) => void) | null = null;
+let activeFinKeyHandler: ((e: KeyboardEvent) => void) | null = null;
 
-function formatDirText(absBal: number, dir: 'alayh' | 'lahu' | 'zero', sym: string): string {
-  if (dir === 'alayh') return `<span class="status-text status-danger tabular-nums">عليه للمدرسة: ${absBal.toLocaleString()} ${escapeHtml(sym)}</span>`;
-  if (dir === 'lahu') return `<span class="status-text status-success tabular-nums">له عند المدرسة: ${absBal.toLocaleString()} ${escapeHtml(sym)}</span>`;
-  return `<span class="status-text status-muted tabular-nums">خالص الذمة: 0</span>`;
+function cleanupFinMenuListeners() {
+  if (activeFinOutsideHandler) {
+    document.removeEventListener('click', activeFinOutsideHandler);
+    activeFinOutsideHandler = null;
+  }
+  if (activeFinKeyHandler) {
+    document.removeEventListener('keydown', activeFinKeyHandler);
+    activeFinKeyHandler = null;
+  }
 }
 
+function getTodayIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function normalizeWaPhone(raw: string): string {
+  const digits = String(raw || '').replace(/\D+/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('00')) return digits.slice(2);
+  if (digits.length === 9 && digits.startsWith('7')) return `967${digits}`;
+  if (digits.length === 10 && digits.startsWith('07')) return `967${digits.slice(1)}`;
+  return digits;
+}
+
+function formatDirText(absBal: number, dir: 'alayh' | 'lahu' | 'zero', sym: string): string {
+  if (dir === 'alayh') return `<span class="status-text status-danger tabular-nums">عليه: ${absBal.toLocaleString()} ${escapeHtml(sym)}</span>`;
+  if (dir === 'lahu') return `<span class="status-text status-success tabular-nums">له: ${absBal.toLocaleString()} ${escapeHtml(sym)}</span>`;
+  return `<span class="status-text status-muted tabular-nums">خالص</span>`;
+}
+
+let autoBillCheckedThisRender = false;
+
 export function renderFinanceView(container: HTMLElement) {
+  if (!autoBillCheckedThisRender) {
+    autoBillCheckedThisRender = true;
+    queueMicrotask(() => {
+      autoBillCheckedThisRender = false;
+      const autoRes = store.maybeRunAutoCommunityBilling();
+      if (autoRes.ran && autoRes.billedCount && autoRes.billedCount > 0) {
+        showToast(`تم توليد المساهمة المجتمعية تلقائياً لشهر ${autoRes.period} (${autoRes.billedCount} طالب)`);
+      }
+    });
+  }
   const s = store.state;
   const cur = s.selectedCurrency;
   const sym = CURRENCY_SYMBOLS[cur];
@@ -34,20 +83,29 @@ export function renderFinanceView(container: HTMLElement) {
     totWaivers += sum.waivers;
   }
 
-  let tabBodyHtml = '';
-
-  if (activeTab === 'ledger') {
+  const buildLedgerResults = () => {
     const q = searchQuery.trim().toLowerCase();
-    let tableRowsHtml = '';
 
     if (viewMode === 'families') {
-      const famMap: Record<string, { guardian: string; phone: string; kids: string[]; debit: number; paid: number; waivers: number; net: number }> = {};
+      const famMap: Record<
+        string,
+        { guardian: string; phone: string; firstStudentId: string; kids: string[]; debit: number; paid: number; waivers: number; net: number }
+      > = {};
       for (const acc of byCur) {
         const st = s.students.find((x) => x.id === acc.studentId);
         if (!st) continue;
         const key = st.guardianPhone;
         if (!famMap[key]) {
-          famMap[key] = { guardian: st.guardianName, phone: st.guardianPhone, kids: [], debit: 0, paid: 0, waivers: 0, net: 0 };
+          famMap[key] = {
+            guardian: st.guardianName,
+            phone: st.guardianPhone,
+            firstStudentId: st.id,
+            kids: [],
+            debit: 0,
+            paid: 0,
+            waivers: 0,
+            net: 0,
+          };
         }
         const sum = calcAccountSummary(acc.entries);
         famMap[key].kids.push(st.name);
@@ -64,116 +122,214 @@ export function renderFinanceView(container: HTMLElement) {
         return true;
       });
 
-      tableRowsHtml = fams
+      const tableRows = fams
         .map((f) => {
           const dir = f.net > 0 ? 'alayh' : f.net < 0 ? 'lahu' : 'zero';
           return `
-            <tr>
+            <tr class="stu-row-compact">
               <td>
-                <strong>ولي الأمر: ${escapeHtml(f.guardian)}</strong>
+                <strong>${escapeHtml(f.guardian)}</strong>
                 <div class="meta-line"><span>الأبناء: ${escapeHtml(f.kids.join('، '))}</span><span class="meta-sep">·</span><span class="tabular-nums">${escapeHtml(f.phone)}</span></div>
               </td>
               <td class="tabular-nums">${f.debit.toLocaleString()} ${escapeHtml(sym)}</td>
-              <td class="tabular-nums status-success"><strong>${f.paid.toLocaleString()} ${escapeHtml(sym)}</strong></td>
-              <td class="tabular-nums status-purple"><strong>${f.waivers.toLocaleString()} ${escapeHtml(sym)}</strong></td>
+              <td class="tabular-nums status-success"><strong>${f.paid.toLocaleString()}</strong></td>
+              <td class="tabular-nums status-purple"><strong>${f.waivers.toLocaleString()}</strong></td>
               <td>${formatDirText(Math.abs(f.net), dir, sym)}</td>
-              <td><button type="button" class="btn btn-sm btn-primary" data-voucher="receipt">دفعة عائلية</button></td>
+              <td><button type="button" class="btn btn-sm btn-primary" style="min-height:30px;padding:3px 9px;" data-voucher="receipt" data-voucher-stu="${escapeHtml(f.firstStudentId)}">دفعة عائلية</button></td>
             </tr>
           `;
         })
         .join('');
-    } else {
-      const items = byCur.filter((acc) => {
-        const st = s.students.find((x) => x.id === acc.studentId);
-        if (!st) return false;
-        const sum = calcAccountSummary(acc.entries);
-        if (dirFilter !== 'all' && sum.dir !== dirFilter) return false;
-        if (q && !(st.name + st.id + st.guardianName + st.guardianPhone).toLowerCase().includes(q)) return false;
-        return true;
-      });
 
-      tableRowsHtml = items
-        .map((acc) => {
-          const st = s.students.find((x) => x.id === acc.studentId)!;
-          const sum = calcAccountSummary(acc.entries);
+      const mobileRows = fams
+        .map((f) => {
+          const dir = f.net > 0 ? 'alayh' : f.net < 0 ? 'lahu' : 'zero';
           return `
-            <tr>
-              <td>
-                <button type="button" class="student-link-btn" data-open-student="${escapeHtml(st.id)}">${escapeHtml(st.name)}</button>
-                <div class="meta-line">
-                  <span>${escapeHtml(st.id)}</span>
-                  <span class="meta-sep">·</span>
-                  <span>${escapeHtml(st.guardianName)}</span>
-                  ${
-                    st.exemptionCategory && st.exemptionCategory !== 'none'
-                      ? `<span class="meta-sep">·</span><span class="status-text status-purple">${escapeHtml(EXEMPTION_CATEGORY_LABELS[st.exemptionCategory])}</span>`
-                      : ''
-                  }
+            <div class="stu-mobile-row">
+              <div class="stu-mobile-head">
+                <div style="min-width:0;flex:1;">
+                  <strong>${escapeHtml(f.guardian)}</strong>
+                  <div class="meta-line"><span>${escapeHtml(f.kids.join('، '))}</span><span class="meta-sep">·</span><span class="tabular-nums">${escapeHtml(f.phone)}</span></div>
                 </div>
-              </td>
-              <td>
-                <strong class="tabular-nums">${sum.debit.toLocaleString()} ${escapeHtml(sym)}</strong>
-                <div class="meta-line"><span>${escapeHtml(acc.installments)}</span></div>
-              </td>
-              <td class="tabular-nums status-success"><strong>${sum.paid.toLocaleString()} ${escapeHtml(sym)}</strong></td>
-              <td class="tabular-nums status-purple"><strong>${sum.waivers.toLocaleString()} ${escapeHtml(sym)}</strong></td>
-              <td>${formatDirText(sum.absBal, sum.dir, sym)}</td>
-              <td>
-                <div class="toolbar-group">
-                  <button type="button" class="btn btn-sm" data-stmt-id="${st.id}">كشف الحساب</button>
-                  ${sum.dir === 'alayh' ? `<button type="button" class="btn btn-sm btn-primary" data-voucher="receipt" data-voucher-stu="${st.id}">سند قبض</button>` : ''}
-                  ${sum.dir === 'lahu' ? `<button type="button" class="btn btn-sm btn-success" data-voucher="refund" data-voucher-stu="${st.id}">رد فائض</button>` : ''}
-                </div>
-              </td>
-            </tr>
+                ${formatDirText(Math.abs(f.net), dir, sym)}
+              </div>
+              <div class="stu-mobile-meta">
+                <div class="tabular-nums">مستحق: ${f.debit.toLocaleString()} · محصّل: <span class="status-success">${f.paid.toLocaleString()}</span>${f.waivers ? ` · إعفاء: <span class="status-purple">${f.waivers.toLocaleString()}</span>` : ''}</div>
+                <button type="button" class="btn btn-sm btn-primary" style="min-height:30px;padding:3px 9px;" data-voucher="receipt" data-voucher-stu="${escapeHtml(f.firstStudentId)}">دفعة عائلية</button>
+              </div>
+            </div>
           `;
         })
         .join('');
+
+      return { count: fams.length, tableRows, mobileRows };
     }
 
+    const items = byCur.filter((acc) => {
+      const st = s.students.find((x) => x.id === acc.studentId);
+      if (!st) return false;
+      const sum = calcAccountSummary(acc.entries);
+      if (dirFilter !== 'all' && sum.dir !== dirFilter) return false;
+      if (q && !(st.name + st.id + st.guardianName + st.guardianPhone).toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    const tableRows = items
+      .map((acc) => {
+        const st = s.students.find((x) => x.id === acc.studentId)!;
+        const sum = calcAccountSummary(acc.entries);
+        return `
+          <tr class="stu-row-compact">
+            <td>
+              <button type="button" class="student-link-btn" data-open-student="${escapeHtml(st.id)}">${escapeHtml(st.name)}</button>
+              <div class="meta-line">
+                <span class="tabular-nums">${escapeHtml(st.id)}</span>
+                <span class="meta-sep">·</span>
+                <span>${escapeHtml(st.guardianName)}</span>
+                ${
+                  st.exemptionCategory && st.exemptionCategory !== 'none'
+                    ? `<span class="meta-sep">·</span><span class="status-text status-purple">${escapeHtml(EXEMPTION_CATEGORY_LABELS[st.exemptionCategory])}</span>`
+                    : ''
+                }
+              </div>
+            </td>
+            <td>
+              <span class="tabular-nums"><strong>${sum.debit.toLocaleString()}</strong> ${escapeHtml(sym)}</span>
+              <div class="meta-line"><span>${escapeHtml(acc.installments)}</span></div>
+            </td>
+            <td class="tabular-nums status-success"><strong>${sum.paid.toLocaleString()}</strong></td>
+            <td class="tabular-nums status-purple"><strong>${sum.waivers ? sum.waivers.toLocaleString() : '—'}</strong></td>
+            <td>${formatDirText(sum.absBal, sum.dir, sym)}</td>
+            <td>
+              <div class="toolbar-group" style="gap:4px;flex-wrap:nowrap;">
+                <button type="button" class="btn btn-sm" style="min-height:30px;padding:3px 8px;" data-stmt-id="${escapeHtml(st.id)}">كشف</button>
+                ${sum.dir === 'alayh' ? `<button type="button" class="btn btn-sm btn-primary" style="min-height:30px;padding:3px 8px;" data-voucher="receipt" data-voucher-stu="${escapeHtml(st.id)}">قبض</button>` : ''}
+                ${sum.dir === 'lahu' ? `<button type="button" class="btn btn-sm btn-success" style="min-height:30px;padding:3px 8px;" data-voucher="refund" data-voucher-stu="${escapeHtml(st.id)}">رد</button>` : ''}
+              </div>
+            </td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    const mobileRows = items
+      .map((acc) => {
+        const st = s.students.find((x) => x.id === acc.studentId)!;
+        const sum = calcAccountSummary(acc.entries);
+        return `
+          <div class="stu-mobile-row">
+            <div class="stu-mobile-head">
+              <div style="min-width:0;flex:1;">
+                <button type="button" class="student-link-btn" data-open-student="${escapeHtml(st.id)}">${escapeHtml(st.name)}</button>
+                <div class="meta-line">
+                  <span class="tabular-nums">${escapeHtml(st.id)}</span>
+                  <span class="meta-sep">·</span>
+                  <span>${escapeHtml(st.guardianName)}</span>
+                </div>
+              </div>
+              ${formatDirText(sum.absBal, sum.dir, sym)}
+            </div>
+            <div class="stu-mobile-meta">
+              <div class="tabular-nums">مستحق: ${sum.debit.toLocaleString()} · محصّل: <span class="status-success">${sum.paid.toLocaleString()}</span></div>
+              <div class="stu-mobile-actions">
+                <button type="button" class="btn btn-sm" style="min-height:30px;padding:3px 8px;" data-stmt-id="${escapeHtml(st.id)}">كشف</button>
+                ${sum.dir === 'alayh' ? `<button type="button" class="btn btn-sm btn-primary" style="min-height:30px;padding:3px 8px;" data-voucher="receipt" data-voucher-stu="${escapeHtml(st.id)}">قبض</button>` : ''}
+                ${sum.dir === 'lahu' ? `<button type="button" class="btn btn-sm btn-success" style="min-height:30px;padding:3px 8px;" data-voucher="refund" data-voucher-stu="${escapeHtml(st.id)}">رد</button>` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    return { count: items.length, tableRows, mobileRows };
+  };
+
+  const renderLedgerZoneHtml = () => {
+    const { tableRows, mobileRows } = buildLedgerResults();
+    return `
+      <div class="table-wrap stu-desktop-table">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>${viewMode === 'families' ? 'ولي الأمر والأبناء' : 'الطالب'}</th>
+              <th>الاستحقاق</th>
+              <th>المحصّل</th>
+              <th>الإعفاءات</th>
+              <th>الذمة (له / عليه)</th>
+              <th style="width: 126px;">إجراءات</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${tableRows || `<tr><td colspan="6" style="text-align: center; padding: 22px; color: var(--text-muted);">لا توجد حسابات بهذه العملة أو التصفية</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+      <div class="stu-mobile-list">
+        ${mobileRows || `<div style="text-align:center;padding:20px;color:var(--text-muted);font-size:var(--text-sm);">لا توجد حسابات مطابقة للتصفية</div>`}
+      </div>
+    `;
+  };
+
+  cleanupFinMenuListeners();
+  let tabBodyHtml = '';
+
+  if (activeTab === 'ledger') {
+    const initialCount = buildLedgerResults().count;
     tabBodyHtml = `
       <section class="surface-card">
-        <div class="toolbar">
-          <div class="toolbar-group">
-            <input id="fin-search" type="search" class="ctrl" style="min-width: 220px;" value="${escapeHtml(searchQuery)}" placeholder="بحث بالطالب أو ولي الأمر..." aria-label="بحث في الحسابات المالية" />
+        <div class="stu-toolbar">
+          <div class="stu-toolbar-start">
+            <input id="fin-search" type="search" class="ctrl" value="${escapeHtml(searchQuery)}" placeholder="بحث بالطالب أو ولي الأمر أو الهاتف..." aria-label="بحث في الحسابات المالية" />
             <select id="fin-mode" class="ctrl" aria-label="نمط العرض">
-              <option value="students" ${viewMode === 'students' ? 'selected' : ''}>ملفات الطلاب الفردية</option>
-              <option value="families" ${viewMode === 'families' ? 'selected' : ''}>الحساب العائلي المجمع</option>
+              <option value="students" ${viewMode === 'students' ? 'selected' : ''}>طلاب</option>
+              <option value="families" ${viewMode === 'families' ? 'selected' : ''}>عائلات</option>
             </select>
             <select id="fin-dir" class="ctrl" aria-label="تصفية اتجاه الذمة">
               <option value="all" ${dirFilter === 'all' ? 'selected' : ''}>كل الذمم</option>
-              <option value="alayh" ${dirFilter === 'alayh' ? 'selected' : ''}>عليه للمدرسة فقط</option>
-              <option value="lahu" ${dirFilter === 'lahu' ? 'selected' : ''}>له عند المدرسة فقط</option>
-              <option value="zero" ${dirFilter === 'zero' ? 'selected' : ''}>خالص الذمة</option>
+              <option value="alayh" ${dirFilter === 'alayh' ? 'selected' : ''}>عليه فقط</option>
+              <option value="lahu" ${dirFilter === 'lahu' ? 'selected' : ''}>له فقط</option>
+              <option value="zero" ${dirFilter === 'zero' ? 'selected' : ''}>خالص فقط</option>
             </select>
           </div>
-          <div class="toolbar-group">
-            <button type="button" class="btn btn-sm btn-primary" data-voucher="receipt">سند قبض</button>
-            <button type="button" class="btn btn-sm btn-success" data-voucher="refund">سند صرف / رد فائض</button>
-            <button type="button" class="btn btn-sm btn-warning" id="fin-waiver-btn">اعتماد إعفاء</button>
-            <button type="button" class="btn btn-sm" id="fin-reminders-btn">مطالبات واتساب</button>
+          <div class="stu-toolbar-end">
+            <div class="stu-more-wrap">
+              <button type="button" class="btn btn-sm" id="btn-fin-more" aria-expanded="false" aria-haspopup="menu">
+                <span>المزيد</span>${icon('chevronDown', 13)}
+              </button>
+              <div class="stu-more-menu" id="fin-more-menu" role="menu">
+                <button type="button" class="stu-more-item" data-voucher="refund" role="menuitem">
+                  ${icon('finance', 14)}<span>سند صرف / رد فائض</span>
+                </button>
+                <button type="button" class="stu-more-item is-warn" id="fin-waiver-btn" role="menuitem">
+                  ${icon('shield', 14)}<span>اعتماد إعفاء</span>
+                </button>
+                <button type="button" class="stu-more-item" id="fin-quick-collect-btn" role="menuitem">
+                  ${icon('plus', 14)}<span>تحصيل سريع متتالي</span>
+                </button>
+                <button type="button" class="stu-more-item" id="fin-reminders-btn" role="menuitem">
+                  ${icon('alert', 14)}<span>مطالبات واتساب</span>
+                </button>
+                <button type="button" class="stu-more-item" id="fin-zreport-btn" role="menuitem">
+                  ${icon('check', 14)}<span>إغلاق الصندوق (Z-Report)</span>
+                </button>
+              </div>
+            </div>
+            <button type="button" class="btn btn-sm btn-primary" data-voucher="receipt">
+              ${icon('plus', 14)}<span>سند قبض</span>
+            </button>
           </div>
         </div>
 
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>الطالب / ولي الأمر</th>
-                <th>الاستحقاق والأقساط</th>
-                <th>المحصّل الفعلي</th>
-                <th>الإعفاءات المعتمدة</th>
-                <th>الاتجاه الفعلي للذمة (له / عليه)</th>
-                <th>سندات وإجراءات</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${tableRowsHtml || `<tr><td colspan="6" style="text-align: center; padding: 24px; color: var(--text-muted);">لا توجد حسابات بهذه العملة أو التصفية</td></tr>`}
-            </tbody>
-          </table>
+        <div id="fin-results-count" class="meta-line" style="font-size:0.78rem;">
+          <span>عرض <strong class="tabular-nums">${initialCount}</strong> حساب (${viewMode === 'families' ? 'مجمّع عائلي' : 'فردي'}) · العملة: ${escapeHtml(sym)}</span>
         </div>
+
+        <div id="fin-results-zone">${renderLedgerZoneHtml()}</div>
       </section>
     `;
+  } else if (activeTab === 'contributions') {
+    tabBodyHtml = renderCommunityContributionsPanelHtml();
   } else {
     tabBodyHtml = `
       <section class="bento-equal-2">
@@ -183,15 +339,15 @@ export function renderFinanceView(container: HTMLElement) {
             return `
             <div class="surface-card">
               <div class="section-head">
-                <strong>${escapeHtml(p.name)}</strong>
-                <span class="status-text status-success tabular-nums">${pct}% مكتمل</span>
+                <strong style="font-size:0.92rem;">${escapeHtml(p.name)}</strong>
+                <span class="status-text status-success tabular-nums">${pct}%</span>
               </div>
               <div class="meta-line tabular-nums">
-                <span>المجمع: ${p.collected.toLocaleString()} من ${p.target.toLocaleString()} ر.ي</span>
+                <span>المجمع: ${p.collected.toLocaleString()} / ${p.target.toLocaleString()} ر.ي</span>
                 <span class="meta-sep">·</span>
                 <span>المصروف: ${p.spent.toLocaleString()} ر.ي</span>
               </div>
-              <div class="progress-track"><div class="progress-fill" style="width: ${pct}%; background: var(--success);"></div></div>
+              <div class="progress-track" style="height:6px;"><div class="progress-fill" style="width: ${pct}%; background: var(--success);"></div></div>
             </div>
           `;
           })
@@ -200,26 +356,26 @@ export function renderFinanceView(container: HTMLElement) {
 
       <section class="surface-card">
         <div class="section-head">
-          <h2 class="section-title">سجل الداعمين والمساهمات العينية والنقدية</h2>
-          <button type="button" class="btn btn-sm btn-primary" id="fin-add-donor-btn">تسجيل مساهمة مجتمعية</button>
+          <h2 class="section-title">سجل الداعمين والمساهمات</h2>
+          <button type="button" class="btn btn-sm btn-primary" id="fin-add-donor-btn">${icon('plus', 14)}<span>تسجيل مساهمة</span></button>
         </div>
 
-        <div class="table-wrap">
+        <div class="table-wrap stu-desktop-table">
           <table class="data-table">
             <thead>
               <tr>
-                <th>الداعم / الشريك</th>
-                <th>نوع المساهمة</th>
-                <th>الوصف / أوجه الصرف</th>
+                <th>الداعم</th>
+                <th>النوع</th>
+                <th>الوصف</th>
                 <th>القيمة</th>
-                <th>المشروع المخصص</th>
+                <th>المشروع</th>
               </tr>
             </thead>
             <tbody>
               ${s.communityDonors
                 .map(
                   (d) => `
-                <tr>
+                <tr class="stu-row-compact">
                   <td><strong>${escapeHtml(d.name)}</strong></td>
                   <td><span class="status-text ${d.kind.includes('عينية') ? 'status-purple' : 'status-success'}">${escapeHtml(d.kind)}</span></td>
                   <td>${escapeHtml(d.desc)}</td>
@@ -232,55 +388,94 @@ export function renderFinanceView(container: HTMLElement) {
             </tbody>
           </table>
         </div>
+        <div class="stu-mobile-list">
+          ${s.communityDonors
+            .map(
+              (d) => `
+            <div class="stu-mobile-row">
+              <div class="stu-mobile-head">
+                <strong>${escapeHtml(d.name)}</strong>
+                <strong class="tabular-nums">${d.amount.toLocaleString()} ${escapeHtml(CURRENCY_SYMBOLS[d.currency])}</strong>
+              </div>
+              <div class="meta-line">
+                <span class="${d.kind.includes('عينية') ? 'status-purple' : 'status-success'}">${escapeHtml(d.kind)}</span>
+                <span class="meta-sep">·</span>
+                <span>${escapeHtml(d.desc)}</span>
+                <span class="meta-sep">·</span>
+                <span>${escapeHtml(d.project)}</span>
+              </div>
+            </div>
+          `
+            )
+            .join('')}
+        </div>
       </section>
     `;
   }
 
   container.innerHTML = `
-    <section class="toolbar">
+    <section class="stu-filter-bar">
       <div class="segmented" role="tablist" aria-label="أقسام المساهمات والمالية">
-        <button type="button" class="seg-btn ${activeTab === 'ledger' ? 'active' : ''}" data-fin-tab="ledger">ذمم الطلاب والحساب العائلي</button>
-        <button type="button" class="seg-btn ${activeTab === 'donors' ? 'active' : ''}" data-fin-tab="donors">التبرعات العينية ومشاريع مجلس الآباء</button>
+        <button type="button" class="seg-btn ${activeTab === 'ledger' ? 'active' : ''}" data-fin-tab="ledger">ذمم الطلاب والعائلات</button>
+        <button type="button" class="seg-btn ${activeTab === 'contributions' ? 'active' : ''}" data-fin-tab="contributions">المساهمة الشهرية</button>
+        <button type="button" class="seg-btn ${activeTab === 'donors' ? 'active' : ''}" data-fin-tab="donors">التبرعات والمشاريع</button>
       </div>
 
-      <div class="toolbar-group">
-        <select id="fin-currency-select" class="ctrl" aria-label="تصفية العملة">
-          <option value="YER" ${cur === 'YER' ? 'selected' : ''}>العملة: الريال اليمني (ر.ي)</option>
-          <option value="SAR" ${cur === 'SAR' ? 'selected' : ''}>العملة: الريال السعودي (ر.س)</option>
-          <option value="USD" ${cur === 'USD' ? 'selected' : ''}>العملة: الدولار الأمريكي ($)</option>
+      <div class="toolbar-group" style="gap: 8px;">
+        <div class="meta-line" style="font-size: 0.78rem;">
+          <span class="status-danger tabular-nums">عليه: <strong>${totAlayh.toLocaleString()}</strong></span>
+          <span class="meta-sep">·</span>
+          <span class="status-success tabular-nums">له: <strong>${totLahu.toLocaleString()}</strong></span>
+          <span class="meta-sep">·</span>
+          <span class="tabular-nums">المحصّل: <strong>${totPaid.toLocaleString()}</strong></span>
+          <span class="meta-sep">·</span>
+          <span class="status-purple tabular-nums">إعفاء: <strong>${totWaivers.toLocaleString()}</strong> ${escapeHtml(sym)}</span>
+        </div>
+        <select id="fin-currency-select" class="ctrl" style="min-height:32px;padding:3px 8px;font-size:0.8rem;" aria-label="تصفية العملة">
+          <option value="YER" ${cur === 'YER' ? 'selected' : ''}>ر.ي (YER)</option>
+          <option value="SAR" ${cur === 'SAR' ? 'selected' : ''}>ر.س (SAR)</option>
+          <option value="USD" ${cur === 'USD' ? 'selected' : ''}>$ (USD)</option>
         </select>
-        <button type="button" class="btn btn-warning btn-sm" id="fin-zreport-btn">إغلاق الصندوق (Z-Report)</button>
-      </div>
-    </section>
-
-    <section class="bento-kpi">
-      <div class="kpi-card">
-        <div class="kpi-head"><span>المستحق على الطلاب (عليه)</span><span class="status-danger">متأخرات</span></div>
-        <div class="kpi-value tabular-nums status-danger">${totAlayh.toLocaleString()} ${escapeHtml(sym)}</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-head"><span>المستحق للطلاب (له)</span><span class="status-success">فائض دائن</span></div>
-        <div class="kpi-value tabular-nums status-success">${totLahu.toLocaleString()} ${escapeHtml(sym)}</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-head"><span>المحصّل الفعلي</span><span>الصندوق</span></div>
-        <div class="kpi-value tabular-nums">${totPaid.toLocaleString()} ${escapeHtml(sym)}</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-head"><span>الإعفاءات المعتمدة</span><span class="status-purple">تكافل</span></div>
-        <div class="kpi-value tabular-nums status-purple">${totWaivers.toLocaleString()} ${escapeHtml(sym)}</div>
       </div>
     </section>
 
     ${tabBodyHtml}
   `;
 
+  const wireLedgerRows = () => {
+    const zone = document.getElementById('fin-results-zone');
+    if (!zone) return;
+    zone.querySelectorAll<HTMLButtonElement>('[data-stmt-id]').forEach((btn) => {
+      btn.addEventListener('click', () => openStatementModal(btn.dataset.stmtId!));
+    });
+    zone.querySelectorAll<HTMLButtonElement>('[data-voucher]').forEach((btn) => {
+      btn.addEventListener('click', () => openVoucherModal(btn.dataset.voucher as 'receipt' | 'refund', btn.dataset.voucherStu));
+    });
+  };
+
+  const refreshLedgerOnly = () => {
+    const zone = document.getElementById('fin-results-zone');
+    const countEl = document.getElementById('fin-results-count');
+    if (zone) zone.innerHTML = renderLedgerZoneHtml();
+    if (countEl) {
+      const latestCount = buildLedgerResults().count;
+      countEl.innerHTML = `<span>عرض <strong class="tabular-nums">${latestCount}</strong> حساب (${viewMode === 'families' ? 'مجمّع عائلي' : 'فردي'}) · العملة: ${escapeHtml(sym)}</span>`;
+    }
+    wireLedgerRows();
+  };
+
+  wireLedgerRows();
+
   container.querySelectorAll<HTMLButtonElement>('[data-fin-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      activeTab = btn.dataset.finTab as 'ledger' | 'donors';
+      activeTab = btn.dataset.finTab as 'ledger' | 'contributions' | 'donors';
       renderFinanceView(container);
     });
   });
+
+  if (activeTab === 'contributions') {
+    bindCommunityContributionsEvents(container, () => renderFinanceView(container));
+  }
 
   document.getElementById('fin-currency-select')?.addEventListener('change', (e) => {
     const val = (e.target as HTMLSelectElement).value as CurrencyCode;
@@ -289,17 +484,10 @@ export function renderFinanceView(container: HTMLElement) {
     });
   });
 
-  document.getElementById('fin-zreport-btn')?.addEventListener('click', openZReportModal);
-
   const searchInput = document.getElementById('fin-search') as HTMLInputElement | null;
   searchInput?.addEventListener('input', () => {
     searchQuery = searchInput.value;
-    renderFinanceView(container);
-    const refocused = document.getElementById('fin-search') as HTMLInputElement | null;
-    if (refocused) {
-      refocused.focus();
-      refocused.setSelectionRange(refocused.value.length, refocused.value.length);
-    }
+    refreshLedgerOnly();
   });
 
   document.getElementById('fin-mode')?.addEventListener('change', (e) => {
@@ -308,24 +496,144 @@ export function renderFinanceView(container: HTMLElement) {
   });
   document.getElementById('fin-dir')?.addEventListener('change', (e) => {
     dirFilter = (e.target as HTMLSelectElement).value as typeof dirFilter;
-    renderFinanceView(container);
+    refreshLedgerOnly();
   });
 
-  container.querySelectorAll<HTMLButtonElement>('[data-stmt-id]').forEach((btn) => {
-    btn.addEventListener('click', () => openStatementModal(btn.dataset.stmtId!));
+  // More menu
+  const moreBtn = document.getElementById('btn-fin-more');
+  const moreMenu = document.getElementById('fin-more-menu');
+  const closeMoreMenu = () => {
+    moreMenu?.classList.remove('open');
+    moreBtn?.setAttribute('aria-expanded', 'false');
+  };
+  moreBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const isOpen = moreMenu?.classList.toggle('open') ?? false;
+    moreBtn.setAttribute('aria-expanded', String(isOpen));
+  });
+  activeFinOutsideHandler = (e: MouseEvent) => {
+    if (!moreMenu?.contains(e.target as Node) && e.target !== moreBtn) {
+      closeMoreMenu();
+    }
+  };
+  activeFinKeyHandler = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') closeMoreMenu();
+  };
+  document.addEventListener('click', activeFinOutsideHandler);
+  document.addEventListener('keydown', activeFinKeyHandler);
+
+  // Toolbar voucher buttons (outside results zone)
+  container.querySelectorAll<HTMLButtonElement>('.stu-toolbar [data-voucher]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      closeMoreMenu();
+      openVoucherModal(btn.dataset.voucher as 'receipt' | 'refund', btn.dataset.voucherStu);
+    });
   });
 
-  container.querySelectorAll<HTMLButtonElement>('[data-voucher]').forEach((btn) => {
-    btn.addEventListener('click', () => openVoucherModal(btn.dataset.voucher as 'receipt' | 'refund', btn.dataset.voucherStu));
+  document.getElementById('fin-waiver-btn')?.addEventListener('click', () => {
+    closeMoreMenu();
+    openWaiverModal();
   });
-
-  document.getElementById('fin-waiver-btn')?.addEventListener('click', openWaiverModal);
+  document.getElementById('fin-zreport-btn')?.addEventListener('click', () => {
+    closeMoreMenu();
+    openZReportModal();
+  });
+  document.getElementById('fin-quick-collect-btn')?.addEventListener('click', () => {
+    closeMoreMenu();
+    openQuickCollectModal();
+  });
   document.getElementById('fin-reminders-btn')?.addEventListener('click', () => {
-    const overdueCount = byCur.filter((a) => calcAccountSummary(a.entries).dir === 'alayh').length;
-    showToast(`تم تجهيز ${overdueCount} رسالة مطالبة سداد مهذبة لأولياء الأمور`);
+    closeMoreMenu();
+    openRemindersModal();
   });
 
   document.getElementById('fin-add-donor-btn')?.addEventListener('click', openDonorModal);
+}
+
+function openQuickCollectModal() {
+  const cur = store.state.selectedCurrency;
+  const sym = CURRENCY_SYMBOLS[cur];
+  const byCur = store.state.financeAccounts.filter((a) => a.currency === cur);
+  const qeItems = byCur.map((a) => {
+    const st = store.state.students.find((x) => x.id === a.studentId);
+    return {
+      id: a.studentId,
+      label: st?.name || a.studentId,
+      sublabel: `${st?.grade || '—'} · ${st?.guardianPhone || 'بدون هاتف'}`,
+      searchText: `${a.studentId} ${st?.guardianName || ''} ${st?.guardianPhone || ''}`,
+      data: a.studentId,
+    };
+  });
+
+  openQuickEntryModal<string>({
+    title: `تحصيل سريع متتالي (${sym})`,
+    items: qeItems,
+    searchPlaceholder: 'ابحث بالطالب أو ولي الأمر أو الهاتف...',
+    saveLabel: 'قبض',
+    saveNextLabel: 'قبض والتالي',
+    maxWidth: '560px',
+    getHeaderMeta: (item) => {
+      const acc = store.state.financeAccounts.find((a) => a.studentId === item.data);
+      if (!acc) return '';
+      const sum = calcAccountSummary(acc.entries);
+      if (sum.dir === 'alayh') return `<span class="status-text status-danger tabular-nums">عليه ${sum.absBal.toLocaleString()} ${escapeHtml(sym)}</span>`;
+      if (sum.dir === 'lahu') return `<span class="status-text status-success tabular-nums">له ${sum.absBal.toLocaleString()} ${escapeHtml(sym)}</span>`;
+      return `<span class="status-text status-success">خالص الذمة</span>`;
+    },
+    renderBody: (item) => {
+      const acc = store.state.financeAccounts.find((a) => a.studentId === item.data);
+      const sum = acc ? calcAccountSummary(acc.entries) : { absBal: 0, dir: 'zero' as const };
+      const suggested = sum.dir === 'alayh' ? sum.absBal : 0;
+      return `
+        <div class="form-grid">
+          <div class="form-field">
+            <label for="fin-qe-amount">المبلغ المقبوض (${escapeHtml(sym)})</label>
+            <input id="fin-qe-amount" type="number" min="0" class="ctrl tabular-nums" value="${suggested}" />
+          </div>
+          <div class="form-field">
+            <label for="fin-qe-cashbox">الصندوق / المحفظة</label>
+            <select id="fin-qe-cashbox" class="ctrl">
+              <option>الصندوق النقدي الرئيسي</option>
+              <option>محفظة جوالي / الكريمي</option>
+              <option>حساب البنك الأهلي</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-field">
+          <label for="fin-qe-cat">البند</label>
+          <select id="fin-qe-cat" class="ctrl">
+            <option>قسط المساهمة المجتمعية</option>
+            <option>غرامة كتاب تالف/مفقود</option>
+            <option>رسوم أخرى</option>
+          </select>
+        </div>
+      `;
+    },
+    onSave: (item, bodyEl) => {
+      const amount = Number(bodyEl.querySelector<HTMLInputElement>('#fin-qe-amount')?.value || 0);
+      if (!amount || amount <= 0) {
+        return { ok: false, error: 'أدخل مبلغاً صحيحاً أكبر من الصفر أو استخدم زر «التالي» للتخطي' };
+      }
+      const cashbox = bodyEl.querySelector<HTMLSelectElement>('#fin-qe-cashbox')?.value || 'الصندوق النقدي الرئيسي';
+      const cat = bodyEl.querySelector<HTMLSelectElement>('#fin-qe-cat')?.value || 'قسط المساهمة المجتمعية';
+      const vNo = Math.floor(3000 + Math.random() * 900);
+      store.update((draft) => {
+        const acc = draft.financeAccounts.find((a) => a.studentId === item.data);
+        if (!acc) return;
+        acc.entries.push({
+          id: `V-${vNo}`,
+          date: getTodayIso(),
+          desc: `سند قبض #${vNo} - ${cat} (${cashbox})`,
+          debit: 0,
+          credit: amount,
+          type: 'payment',
+          voided: false,
+        });
+        store.addAudit(false, 'تحصيل سريع متتالي (سند قبض)', item.label, '—', `${amount} ${sym}`, cat);
+      });
+      return { ok: true, message: `تم قبض ${amount.toLocaleString()} ${sym} من (${item.label}) — سند #${vNo}` };
+    },
+  });
 }
 
 function openStatementModal(studentId: string) {
@@ -359,15 +667,56 @@ function openStatementModal(studentId: string) {
     })
     .join('');
 
+  const buildStatementPrintableHtml = () => {
+    let run = 0;
+    const printRows = acc.entries
+      .map((e) => {
+        if (!e.voided) run += e.debit - e.credit;
+        const dirLabel = run > 0 ? `عليه ${Math.abs(run).toLocaleString()}` : run < 0 ? `له ${Math.abs(run).toLocaleString()}` : '0';
+        return `
+          <tr style="${e.voided ? 'text-decoration:line-through;opacity:0.6;' : ''}">
+            <td class="tabular-nums">${escapeHtml(e.date)}</td>
+            <td style="text-align:right;">${escapeHtml(e.desc)}</td>
+            <td class="tabular-nums">${e.debit ? e.debit.toLocaleString() : '—'}</td>
+            <td class="tabular-nums">${e.credit ? e.credit.toLocaleString() : '—'}</td>
+            <td class="tabular-nums">${dirLabel} ${escapeHtml(sym)}</td>
+          </tr>
+        `;
+      })
+      .join('');
+    return `
+      ${buildOfficialHeaderHtml({
+        letterhead: store.state.letterhead,
+        title: `كشف حساب طالب تفصيلي`,
+        subtitle: `${st.name} (${st.id}) · ${st.grade} · ولي الأمر: ${st.guardianName} (${st.guardianPhone})`,
+        refCode: `STMT-${st.id}-${getTodayIso()}`,
+      })}
+      <table>
+        <thead><tr><th>التاريخ</th><th>البيان</th><th>عليه</th><th>له</th><th>الرصيد</th></tr></thead>
+        <tbody>${printRows}</tbody>
+      </table>
+      <p style="margin-top:10px;font-weight:800;">
+        الصافي النهائي: ${sum.dir === 'alayh' ? `عليه ${sum.absBal.toLocaleString()} ${escapeHtml(sym)}` : sum.dir === 'lahu' ? `له ${sum.absBal.toLocaleString()} ${escapeHtml(sym)}` : 'خالص الذمة (0)'}
+      </p>
+      ${buildOfficialFooterHtml(['أمين الصندوق', 'المحاسب المالي', 'مدير المدرسة'], true)}
+    `;
+  };
+
   openModal(
     `كشف حساب تفصيلي · ${st.name}`,
     `
       <div class="notice-banner ${sum.dir === 'zero' ? 'notice-success' : 'notice-warning'}">
-        ${
-          sum.dir === 'zero'
-            ? 'بوابة إخلاء الطرف المالي: الطالب خالص الذمة ومسموح بنقله أو طباعة شهادته.'
-            : `تنبيه إخلاء الطرف: الطالب ${sum.dir === 'alayh' ? 'عليه' : 'له'} ${sum.absBal.toLocaleString()} ${sym} يجب تصفيتها قبل النقل.`
-        }
+        <span>
+          ${
+            sum.dir === 'zero'
+              ? 'الطالب خالص الذمة ومسموح بنقله أو طباعة شهادته.'
+              : `تنبيه: الطالب ${sum.dir === 'alayh' ? 'عليه' : 'له'} ${sum.absBal.toLocaleString()} ${escapeHtml(sym)} يجب تصفيتها قبل النقل.`
+          }
+        </span>
+        <div class="toolbar-group" style="gap:6px;">
+          <button type="button" class="btn btn-sm" id="stmt-print-btn">${icon('print', 14)}<span>طباعة</span></button>
+          <button type="button" class="btn btn-sm btn-primary" id="stmt-pdf-btn">تحميل PDF</button>
+        </div>
       </div>
       <div class="table-wrap">
         <table class="data-table">
@@ -378,6 +727,28 @@ function openStatementModal(studentId: string) {
     `,
     '760px'
   );
+
+  document.getElementById('stmt-print-btn')?.addEventListener('click', () => {
+    const printed = printHtmlDocument({
+      title: `كشف حساب - ${st.name}`,
+      bodyHtml: buildStatementPrintableHtml(),
+      paperSize: 'A4',
+      orientation: 'portrait',
+      marginMm: 10,
+    });
+    showToast(printed ? `تم تجهيز كشف حساب (${st.name}) وفتح نافذة الطباعة` : 'تعذر فتح نافذة الطباعة');
+  });
+
+  document.getElementById('stmt-pdf-btn')?.addEventListener('click', async () => {
+    const ok = await downloadPdfDocument(`statement-${st.id}.pdf`, {
+      title: `كشف حساب - ${st.name}`,
+      bodyHtml: buildStatementPrintableHtml(),
+      paperSize: 'A4',
+      orientation: 'portrait',
+      marginMm: 10,
+    });
+    showToast(ok ? `تم تنزيل ملف PDF لكشف حساب (${st.name})` : 'تعذر توليد ملف PDF حالياً');
+  });
 
   document.querySelectorAll<HTMLButtonElement>('[data-void-entry]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -391,7 +762,7 @@ function openStatementModal(studentId: string) {
         targetEntry.voided = true;
         targetAcc.entries.push({
           id: `REV-${Date.now()}`,
-          date: '2026-12-16',
+          date: getTodayIso(),
           desc: `قيد عكسي لـ (${targetEntry.desc})`,
           debit: 0,
           credit: 0,
@@ -471,7 +842,7 @@ function openVoucherModal(type: 'receipt' | 'refund', preselectId?: string) {
       if (type === 'receipt') {
         acc.entries.push({
           id: `V-${vNo}`,
-          date: '2026-12-16',
+          date: getTodayIso(),
           desc: `سند قبض #${vNo} - ${cat} (${cashbox})`,
           debit: 0,
           credit: amount,
@@ -481,7 +852,7 @@ function openVoucherModal(type: 'receipt' | 'refund', preselectId?: string) {
       } else {
         acc.entries.push({
           id: `V-${vNo}`,
-          date: '2026-12-16',
+          date: getTodayIso(),
           desc: `سند صرف/رد فائض #${vNo} (${cashbox})`,
           debit: amount,
           credit: 0,
@@ -611,7 +982,7 @@ function openWaiverModal() {
       if (!acc) return;
       acc.entries.push({
         id: `W-${Date.now()}`,
-        date: '2026-12-16',
+        date: getTodayIso(),
         desc: `إعفاء معتمد (${type} - قرار ${dec})`,
         debit: 0,
         credit: amt,
@@ -625,28 +996,137 @@ function openWaiverModal() {
   });
 }
 
+function openRemindersModal() {
+  const cur = store.state.selectedCurrency;
+  const sym = CURRENCY_SYMBOLS[cur];
+  const schoolName = store.state.letterhead.school;
+  const overdue = store.state.financeAccounts
+    .filter((a) => a.currency === cur)
+    .map((acc) => {
+      const st = store.state.students.find((x) => x.id === acc.studentId);
+      const sum = calcAccountSummary(acc.entries);
+      return st && sum.dir === 'alayh' ? { st, sum } : null;
+    })
+    .filter((x): x is { st: (typeof store.state.students)[number]; sum: ReturnType<typeof calcAccountSummary> } => Boolean(x));
+
+  const rowsHtml = overdue.length
+    ? overdue
+        .map(({ st, sum }, idx) => {
+          const msg = `السلام عليكم ولي أمر الطالب/ة ${st.name} (${st.grade})، نود تذكيركم بلطف بوجود رصيد متبقٍ قدره ${sum.absBal.toLocaleString()} ${sym} لصالح ${schoolName}. شاكرين تعاونكم الدائم.`;
+          const waPhone = normalizeWaPhone(st.guardianPhone);
+          const waHref = waPhone ? `https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}` : '';
+          return `
+            <div class="stu-mobile-row" style="display:flex;">
+              <div class="stu-mobile-head">
+                <div style="min-width:0;flex:1;">
+                  <strong>${escapeHtml(st.name)}</strong>
+                  <div class="meta-line"><span>${escapeHtml(st.guardianName)}</span><span class="meta-sep">·</span><span class="tabular-nums">${escapeHtml(st.guardianPhone || 'بدون رقم')}</span></div>
+                </div>
+                <span class="status-text status-danger tabular-nums">${sum.absBal.toLocaleString()} ${escapeHtml(sym)}</span>
+              </div>
+              <div class="toolbar-group" style="gap:6px;">
+                ${waHref ? `<a href="${waHref}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-success" style="text-decoration:none;">فتح واتساب</a>` : `<span class="meta-line status-muted">لا يوجد هاتف صالح</span>`}
+                <button type="button" class="btn btn-sm" data-copy-wa-idx="${idx}">نسخ الرسالة</button>
+              </div>
+            </div>
+          `;
+        })
+        .join('')
+    : `<div class="notice-banner notice-success">لا توجد ذمم متأخرة بهذه العملة (${escapeHtml(sym)}).</div>`;
+
+  openModal(`مطالبات واتساب المهذبة (${overdue.length})`, `<div style="display:flex;flex-direction:column;gap:4px;">${rowsHtml}</div>`, '640px');
+
+  document.querySelectorAll<HTMLButtonElement>('[data-copy-wa-idx]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const item = overdue[Number(btn.dataset.copyWaIdx)];
+      if (!item) return;
+      const msg = `السلام عليكم ولي أمر الطالب/ة ${item.st.name} (${item.st.grade})، نود تذكيركم بلطف بوجود رصيد متبقٍ قدره ${item.sum.absBal.toLocaleString()} ${sym} لصالح ${schoolName}. شاكرين تعاونكم الدائم.`;
+      void navigator.clipboard?.writeText(msg).then(
+        () => showToast(`تم نسخ رسالة (${item.st.name})`),
+        () => showToast('تعذر النسخ التلقائي — افتح واتساب مباشرة')
+      );
+    });
+  });
+}
+
 function openZReportModal() {
+  const currencies: CurrencyCode[] = ['YER', 'SAR', 'USD'];
+  const summaryRows = currencies
+    .map((code) => {
+      const accs = store.state.financeAccounts.filter((a) => a.currency === code);
+      let receipts = 0;
+      let refunds = 0;
+      for (const acc of accs) {
+        for (const e of acc.entries) {
+          if (e.voided) continue;
+          if (e.type === 'payment') receipts += e.credit;
+          if (e.type === 'refund') refunds += e.debit;
+        }
+      }
+      const net = receipts - refunds;
+      return { code, sym: CURRENCY_SYMBOLS[code], receipts, refunds, net, hasAccounts: accs.length > 0 };
+    })
+    .filter((r) => r.hasAccounts || r.receipts > 0 || r.refunds > 0);
+
   openModal(
     'إغلاق الصندوق اليومي (Z-Report)',
     `
+      <div class="meta-line"><span>الأرقام محسوبة مباشرة من قيود السندات الفعلية غير الملغاة حسب كل عملة.</span></div>
       <div class="table-wrap">
         <table class="data-table">
-          <thead><tr><th>العملة</th><th>المقبوضات</th><th>المدفوعات</th><th>الصافي</th><th>النقد الفعلي</th></tr></thead>
+          <thead><tr><th>العملة</th><th>المقبوضات</th><th>المصروفات/الرد</th><th>الصافي المتوقع</th><th>النقد الفعلي</th><th>الفرق</th></tr></thead>
           <tbody>
-            <tr><td>ريال يمني</td><td class="tabular-nums">25,000</td><td class="tabular-nums">2,000</td><td class="tabular-nums"><strong>23,000</strong></td><td><input type="number" class="ctrl tabular-nums" style="width: 100px;" value="23000" aria-label="النقد الفعلي بالريال اليمني" /></td></tr>
-            <tr><td>ريال سعودي</td><td class="tabular-nums">1,200</td><td class="tabular-nums">0</td><td class="tabular-nums"><strong>1,200</strong></td><td><input type="number" class="ctrl tabular-nums" style="width: 100px;" value="1200" aria-label="النقد الفعلي بالريال السعودي" /></td></tr>
+            ${
+              summaryRows.length
+                ? summaryRows
+                    .map(
+                      (r) => `
+                  <tr>
+                    <td><strong>${escapeHtml(r.code)} (${escapeHtml(r.sym)})</strong></td>
+                    <td class="tabular-nums status-success">${r.receipts.toLocaleString()}</td>
+                    <td class="tabular-nums status-danger">${r.refunds.toLocaleString()}</td>
+                    <td class="tabular-nums"><strong>${r.net.toLocaleString()}</strong></td>
+                    <td><input type="number" class="ctrl tabular-nums" style="width:105px;min-height:32px;" data-zr-actual="${r.code}" data-zr-expected="${r.net}" value="${r.net}" aria-label="النقد الفعلي بعملة ${r.code}" /></td>
+                    <td class="tabular-nums" id="zr-diff-${r.code}"><strong>0</strong></td>
+                  </tr>
+                `
+                    )
+                    .join('')
+                : `<tr><td colspan="6" style="text-align:center;padding:18px;color:var(--text-muted);">لا توجد حركات مالية مسجلة حتى الآن.</td></tr>`
+            }
           </tbody>
         </table>
       </div>
       <button type="button" class="btn btn-success" id="zr-confirm-btn">اعتماد إغلاق الصندوق اليومي</button>
-    `
+    `,
+    '720px'
   );
+
+  document.querySelectorAll<HTMLInputElement>('[data-zr-actual]').forEach((inp) => {
+    inp.addEventListener('input', () => {
+      const code = inp.dataset.zrActual!;
+      const expected = Number(inp.dataset.zrExpected || 0);
+      const actual = Number(inp.value || 0);
+      const diff = actual - expected;
+      const diffEl = document.getElementById(`zr-diff-${code}`);
+      if (diffEl) {
+        diffEl.innerHTML = `<strong class="${diff === 0 ? 'status-success' : 'status-danger'}">${diff > 0 ? '+' : ''}${diff.toLocaleString()}</strong>`;
+      }
+    });
+  });
+
   document.getElementById('zr-confirm-btn')?.addEventListener('click', () => {
+    const diffs = summaryRows.map((r) => {
+      const inp = document.querySelector<HTMLInputElement>(`[data-zr-actual="${r.code}"]`);
+      const actual = Number(inp?.value ?? r.net);
+      const diff = actual - r.net;
+      return `${r.code}: ${actual.toLocaleString()} (فرق ${diff})`;
+    });
     store.update(() => {
-      store.addAudit(true, 'إغلاق الصندوق اليومي (Z-Report)', 'الصندوق الرئيسي', 'مفتوح', 'مغلق ومطابق', 'تطابق الجرد النقدي');
+      store.addAudit(true, 'إغلاق الصندوق اليومي (Z-Report)', 'الصندوق الرئيسي', 'مفتوح', 'مغلق', diffs.join(' · ') || 'لا توجد حركات');
     });
     closeModal();
-    showToast('تمت مطابقة الدرج وإغلاق الصندوق اليومي بنجاح');
+    showToast('تم اعتماد إغلاق الصندوق اليومي وتوثيق الجرد الفعلي في سجل التدقيق');
   });
 }
 

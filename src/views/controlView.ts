@@ -9,8 +9,10 @@ import {
 import {
   buildOfficialFooterHtml,
   buildOfficialHeaderHtml,
+  downloadPdfDocument,
   printHtmlDocument,
 } from '../core/printEngine';
+import { openQuickEntryModal } from '../core/quickEntryModal';
 import { closeModal, openModal, showToast } from '../core/shell';
 import { store } from '../core/store';
 import {
@@ -76,7 +78,7 @@ export function renderControlView(container: HTMLElement) {
 
     panelHtml = `
       <div class="surface-card">
-        <div class="notice-banner notice-danger">وضع الرصد الأعمى مفعّل: تم إخفاء أسماء الطلاب وأرقام الجلوس لضمان سرية التصحيح.</div>
+        <div class="notice-banner notice-danger" style="padding: 6px 10px; font-size: 0.78rem;">وضع الرصد الأعمى مفعّل: تم إخفاء أسماء الطلاب وأرقام الجلوس لضمان سرية التصحيح.</div>
         <div class="toolbar">
           <div class="toolbar-group">
             <select id="ctl-pass-select" class="ctrl" aria-label="اختيار جولة الرصد">
@@ -86,9 +88,12 @@ export function renderControlView(container: HTMLElement) {
             <label for="ctl-env-sum" class="meta-line" style="font-weight: 700;">مجموع المظروف اليدوي:</label>
             <input id="ctl-env-sum" type="number" class="ctrl tabular-nums" style="width: 100px;" value="${envelopeManualSum}" />
           </div>
-          <span class="status-text tabular-nums ${checksumMatch ? 'status-success' : 'status-danger'}">
-            ${checksumMatch ? `مطابق لغلاف المظروف (${actualSum} = ${envelopeManualSum})` : `عدم تطابق: المدخل (${actualSum}) ≠ المظروف (${envelopeManualSum})`}
-          </span>
+          <div class="toolbar-group">
+            <span class="status-text tabular-nums ${checksumMatch ? 'status-success' : 'status-danger'}">
+              ${checksumMatch ? `مطابق لغلاف المظروف (${actualSum} = ${envelopeManualSum})` : `عدم تطابق: المدخل (${actualSum}) ≠ المظروف (${envelopeManualSum})`}
+            </span>
+            <button type="button" class="btn btn-sm btn-primary" id="ctl-blind-qe-btn" ${isLocked ? 'disabled' : ''}>رصد سري سريع</button>
+          </div>
         </div>
 
         <div class="table-wrap">
@@ -120,9 +125,12 @@ export function renderControlView(container: HTMLElement) {
                       />
                     </td>
                     <td>
-                      <span class="status-text ${val === 'ع' ? 'status-warning' : val === 'غ' ? 'status-danger' : 'status-success'}">
-                        ${val === 'ع' ? 'غائب بعذر (مؤجل)' : val === 'غ' ? 'غائب بدون عذر' : 'مرصود'}
-                      </span>
+                      <div class="toolbar-group">
+                        <span class="status-text ${val === 'ع' ? 'status-warning' : val === 'غ' ? 'status-danger' : 'status-success'}">
+                          ${val === 'ع' ? 'غائب بعذر (مؤجل)' : val === 'غ' ? 'غائب بدون عذر' : 'مرصود'}
+                        </span>
+                        ${!isLocked ? `<button type="button" class="btn btn-sm" style="min-height:24px; padding:1px 7px;" data-ctl-blind-qe="${escapeHtml(r.row.studentId)}">إدخال</button>` : ''}
+                      </div>
                     </td>
                   </tr>
                 `;
@@ -142,13 +150,16 @@ export function renderControlView(container: HTMLElement) {
             <span class="meta-sep">·</span>
             <span class="status-text status-warning">${borderlineCount} حالات حدية (48-49)</span>
           </div>
-          <button type="button" class="btn btn-primary btn-sm" id="ctl-unmask-btn" ${s.controlUnmasked ? 'disabled' : ''}>
-            ${s.controlUnmasked ? 'تم فك التشفير' : 'اعتماد وفك التشفير'}
-          </button>
+          <div class="toolbar-group">
+            <button type="button" class="btn btn-sm" id="ctl-verify-qe-btn">مراجعة وحسم سريع</button>
+            <button type="button" class="btn btn-primary btn-sm" id="ctl-unmask-btn" ${s.controlUnmasked ? 'disabled' : ''}>
+              ${s.controlUnmasked ? 'تم فك التشفير' : 'اعتماد وفك التشفير'}
+            </button>
+          </div>
         </div>
 
-        <div class="notice-banner notice-warning">
-          المجموع = أعمال السنة (من ${activePolicy.controlCourseworkMax}) + النهائي (من ${activePolicy.controlExamMax}) · شرط النهاية الصغرى للورقة النهائية: ${policyMinPaper} / ${activePolicy.controlExamMax} (${activePolicy.finalPaperMinPct}%)
+        <div class="notice-banner notice-warning" style="padding: 6px 10px; font-size: 0.78rem;">
+          المجموع = أعمال السنة (من ${activePolicy.controlCourseworkMax}) + النهائي (من ${activePolicy.controlExamMax}) · النهاية الصغرى: ${policyMinPaper} / ${activePolicy.controlExamMax} (${activePolicy.finalPaperMinPct}%)
         </div>
 
         <div class="table-wrap">
@@ -189,7 +200,10 @@ export function renderControlView(container: HTMLElement) {
                   <td class="tabular-nums">${r.cw} / ${r.policy.controlCourseworkMax}</td>
                   <td class="tabular-nums"><strong>${escapeHtml(r.ev.total)}</strong></td>
                   <td>
-                    <span class="status-text status-${r.ev.tone}">${escapeHtml(r.ev.status)}</span>
+                    <div class="toolbar-group">
+                      <span class="status-text status-${r.ev.tone}">${escapeHtml(r.ev.status)}</span>
+                      <button type="button" class="btn btn-sm" style="min-height:24px; padding:1px 7px;" data-ctl-verify-qe="${escapeHtml(r.row.studentId)}">${r.hasDiff && !isLocked ? 'حسم' : 'مراجعة'}</button>
+                    </div>
                     ${r.ev.isBorderline ? `<div class="meta-line status-warning">حالة حدية (${r.ev.total})</div>` : ''}
                   </td>
                 </tr>
@@ -206,30 +220,24 @@ export function renderControlView(container: HTMLElement) {
     const mathRate = rankedRows.length ? Math.round((passCount / rankedRows.length) * 100) : 0;
 
     panelHtml = `
-      <section class="bento-3col">
-        <div class="kpi-card">
-          <div class="kpi-head"><span>نسبة النجاح - الرياضيات</span><span class="status-success">معدل طبيعي</span></div>
-          <div class="kpi-value tabular-nums status-success">${mathRate}%</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-head"><span>تنبيه جودة اختبار - الفيزياء</span><span class="status-danger">مراجعة مطلوبة</span></div>
-          <div class="kpi-value tabular-nums status-danger">35%</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-head"><span>القفل المتدرج (Two-Level Lock)</span></div>
-          <div class="toolbar-group" style="margin-top: 6px;">
+      <section class="surface-card" style="gap: 10px;">
+        <div class="stu-filter-bar" style="padding-bottom: 8px; border-bottom: 1px solid var(--border-hairline);">
+          <div class="compact-inline-summary tabular-nums">
+            <span class="status-success">نجاح الرياضيات: <strong>${mathRate}%</strong></span>
+            <span class="meta-sep">·</span>
+            <span class="status-danger">تنبيه جودة الفيزياء: <strong>35%</strong></span>
+          </div>
+          <div class="toolbar-group">
             <button type="button" class="btn btn-sm btn-primary" id="ctl-lock1-btn" ${s.controlLockLevel >= 1 ? 'disabled' : ''}>1. قفل المادة</button>
             <button type="button" class="btn btn-sm btn-danger" id="ctl-lock2-btn" ${s.controlLockLevel !== 1 ? 'disabled' : ''}>2. القفل النهائي</button>
             ${s.controlLockLevel === 2 ? `<button type="button" class="btn btn-sm btn-warning" id="ctl-unlock-btn">كسر القفل</button>` : ''}
           </div>
         </div>
-      </section>
 
-      <section class="surface-card">
-        <div class="section-head">
-          <h2 class="section-title">الشيت العام النهائي والترتيب (Tie-Aware)</h2>
+        <div class="section-head" style="flex-wrap: wrap; gap: 8px;">
+          <h2 class="section-title">الشيت العام النهائي والترتيب</h2>
           <div class="toolbar-group">
-            <button type="button" class="btn btn-sm" id="ctl-goto-midterm-rosters">كشوفات النصفي (ناجح / راسب)</button>
+            <button type="button" class="btn btn-sm" id="ctl-goto-midterm-rosters">كشوفات النصفي</button>
             <button type="button" class="btn btn-sm btn-primary" id="ctl-goto-reports">تصدير البياضة الرسمية</button>
           </div>
         </div>
@@ -249,7 +257,7 @@ export function renderControlView(container: HTMLElement) {
               ${rankedRows
                 .map(
                   (r) => `
-                <tr>
+                <tr class="stu-row-compact">
                   <td class="tabular-nums"><strong>${escapeHtml(r.rankLabel)}</strong></td>
                   <td>
                     ${
@@ -440,6 +448,167 @@ export function renderControlView(container: HTMLElement) {
     });
   });
 
+  const openBlindQuickEntry = (initialStudentId?: string) => {
+    const qeItems = examRows.map((r) => ({
+      id: r.row.studentId,
+      label: `#${r.secret}`,
+      sublabel: `جولة الرصد ${entryPass === '1' ? 'الأولى (أ)' : 'الثانية (ب)'} · هوية مخفية`,
+      searchText: `${r.secret}`,
+      data: r.row.studentId,
+    }));
+
+    openQuickEntryModal<string>({
+      title: 'الرصد السري السريع (بالرقم السري فقط)',
+      items: qeItems,
+      initialId: initialStudentId,
+      searchPlaceholder: 'ابحث بالرقم السري فقط...',
+      saveLabel: 'حفظ',
+      saveNextLabel: 'حفظ والتالي',
+      maxWidth: '520px',
+      readOnly: isLocked,
+      getHeaderMeta: () => {
+        let liveSum = 0;
+        for (const r of store.state.controlRows) {
+          const v = entryPass === '1' ? r.entry1 : r.entry2;
+          if (typeof v === 'number') liveSum += v;
+        }
+        const ok = liveSum === envelopeManualSum;
+        return `<span class="status-text tabular-nums ${ok ? 'status-success' : 'status-danger'}">المجموع: ${liveSum} / ${envelopeManualSum}</span>`;
+      },
+      renderBody: (item) => {
+        const meta = examRows.find((r) => r.row.studentId === item.data);
+        const maxScore = meta?.policy.controlExamMax ?? activePolicy.controlExamMax;
+        const liveRow = store.state.controlRows.find((r) => r.studentId === item.data);
+        const val = liveRow ? (entryPass === '1' ? liveRow.entry1 : liveRow.entry2) : '';
+        return `
+          <div class="qe-field-row" style="grid-template-columns: 1fr auto;">
+            <div class="form-field">
+              <label for="ctl-qe-score">درجة الورقة النهائية (من ${maxScore} أو غ / ع)</label>
+              <input id="ctl-qe-score" type="text" class="ctrl tabular-nums" value="${escapeHtml(val)}" style="text-align:center; font-size:1.1rem; font-weight:800;" ${isLocked ? 'disabled' : ''} />
+            </div>
+            <div class="qe-chip-group" style="align-self:flex-end; padding-bottom:4px;">
+              <button type="button" class="qe-chip is-danger ${val === 'غ' ? 'active' : ''}" data-ctl-qe-chip="غ">غ</button>
+              <button type="button" class="qe-chip is-warn ${val === 'ع' ? 'active' : ''}" data-ctl-qe-chip="ع">ع</button>
+              <button type="button" class="qe-chip" data-ctl-qe-chip="0">0</button>
+            </div>
+          </div>
+          <div class="meta-line"><span>لا يظهر اسم الطالب أو رقم جلوسه لضمان سرية التصحيح.</span></div>
+        `;
+      },
+      bindBody: (bodyEl) => {
+        const inp = bodyEl.querySelector<HTMLInputElement>('#ctl-qe-score');
+        inp?.focus();
+        inp?.select();
+        bodyEl.querySelectorAll<HTMLButtonElement>('[data-ctl-qe-chip]').forEach((chip) => {
+          chip.addEventListener('click', () => {
+            if (inp) inp.value = chip.dataset.ctlQeChip!;
+            bodyEl.querySelectorAll<HTMLButtonElement>('[data-ctl-qe-chip]').forEach((p) => {
+              p.classList.toggle('active', p === chip && (chip.dataset.ctlQeChip === 'غ' || chip.dataset.ctlQeChip === 'ع'));
+            });
+          });
+        });
+      },
+      onSave: (item, bodyEl) => {
+        const meta = examRows.find((r) => r.row.studentId === item.data);
+        const maxScore = meta?.policy.controlExamMax ?? activePolicy.controlExamMax;
+        const raw = (bodyEl.querySelector<HTMLInputElement>('#ctl-qe-score')?.value ?? '').trim();
+        let parsed: number | 'غ' | 'ع';
+        if (raw === 'غ' || raw === 'ع') {
+          parsed = raw;
+        } else {
+          const num = Number(raw);
+          if (raw === '' || Number.isNaN(num) || num < 0 || num > maxScore) {
+            return { ok: false, error: `الدرجة المسموحة بين 0 و ${maxScore} أو (غ / ع)` };
+          }
+          parsed = num;
+        }
+        store.update((draft) => {
+          const row = draft.controlRows.find((r) => r.studentId === item.data);
+          if (!row) return;
+          if (entryPass === '1') row.entry1 = parsed;
+          else row.entry2 = parsed;
+        });
+        return { ok: true, message: `تم رصد ${parsed} للرقم السري ${item.label}` };
+      },
+    });
+  };
+
+  const openVerifyQuickEntry = (initialStudentId?: string) => {
+    const qeItems = examRows.map((r) => ({
+      id: r.row.studentId,
+      label: s.controlUnmasked ? `${r.name} (#${r.secret})` : `#${r.secret} (مشفّر)`,
+      sublabel: s.controlUnmasked ? `رقم الجلوس: ${r.seat}` : 'مراجعة الرصد المزدوج',
+      searchText: s.controlUnmasked ? `${r.secret} ${r.seat}` : `${r.secret}`,
+      data: r.row.studentId,
+    }));
+
+    openQuickEntryModal<string>({
+      title: 'مراجعة وحسم اختلافات الرصد المزدوج',
+      items: qeItems,
+      initialId: initialStudentId,
+      searchPlaceholder: s.controlUnmasked ? 'ابحث بالاسم أو الرقم السري...' : 'ابحث بالرقم السري...',
+      saveLabel: 'اعتماد وحفظ',
+      saveNextLabel: 'اعتماد والتالي',
+      maxWidth: '540px',
+      readOnly: isLocked,
+      renderBody: (item) => {
+        const liveRow = store.state.controlRows.find((r) => r.studentId === item.data);
+        const meta = examRows.find((r) => r.row.studentId === item.data);
+        if (!liveRow || !meta) return '';
+        const diff = liveRow.entry1 !== liveRow.entry2;
+        return `
+          <div class="qe-list-row">
+            <span>الرصد الأول (أ)</span>
+            <strong class="tabular-nums">${escapeHtml(liveRow.entry1)}</strong>
+          </div>
+          <div class="qe-list-row">
+            <span>الرصد الثاني (ب)</span>
+            <strong class="tabular-nums">${escapeHtml(liveRow.entry2)}</strong>
+          </div>
+          <div class="qe-list-row">
+            <span>أعمال السنة</span>
+            <strong class="tabular-nums">${meta.cw} / ${meta.policy.controlCourseworkMax}</strong>
+          </div>
+          ${
+            diff && !isLocked
+              ? `<div class="form-field">
+                  <label for="ctl-qe-resolved">اختر القيمة المعتمدة لحسم الاختلاف</label>
+                  <select id="ctl-qe-resolved" class="ctrl">
+                    <option value="${escapeHtml(liveRow.entry2)}">اعتماد الرصد الثاني (${escapeHtml(liveRow.entry2)})</option>
+                    <option value="${escapeHtml(liveRow.entry1)}">اعتماد الرصد الأول (${escapeHtml(liveRow.entry1)})</option>
+                  </select>
+                </div>`
+              : `<div class="notice-banner notice-success" style="padding:6px 10px; font-size:0.78rem;">الرصدان متطابقان تماماً (${escapeHtml(liveRow.entry1)}).</div>`
+          }
+        `;
+      },
+      onSave: (item, bodyEl) => {
+        const sel = bodyEl.querySelector<HTMLSelectElement>('#ctl-qe-resolved');
+        if (!sel) return { ok: true, message: 'السجل متطابق ولا يحتاج تعديل' };
+        const raw = sel.value;
+        const parsed: number | 'غ' | 'ع' = raw === 'غ' || raw === 'ع' ? raw : Number(raw);
+        store.update((draft) => {
+          const row = draft.controlRows.find((r) => r.studentId === item.data);
+          if (!row) return;
+          const oldVal = `${row.entry1} / ${row.entry2}`;
+          row.entry1 = parsed;
+          row.entry2 = parsed;
+          store.addAudit(true, 'حسم اختلاف الرصد المزدوج', item.label, oldVal, String(parsed), 'مراجعة ورقة الإجابة الأصلية');
+        });
+        return { ok: true, message: `تم حسم ${item.label} على القيمة (${parsed})` };
+      },
+    });
+  };
+
+  document.getElementById('ctl-blind-qe-btn')?.addEventListener('click', () => openBlindQuickEntry());
+  container.querySelectorAll<HTMLButtonElement>('[data-ctl-blind-qe]').forEach((btn) => {
+    btn.addEventListener('click', () => openBlindQuickEntry(btn.dataset.ctlBlindQe));
+  });
+  document.getElementById('ctl-verify-qe-btn')?.addEventListener('click', () => openVerifyQuickEntry());
+  container.querySelectorAll<HTMLButtonElement>('[data-ctl-verify-qe]').forEach((btn) => {
+    btn.addEventListener('click', () => openVerifyQuickEntry(btn.dataset.ctlVerifyQe));
+  });
+
   // Step 3 events
   container.querySelectorAll<HTMLButtonElement>('[data-resolve-diff]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -546,13 +715,16 @@ export function renderControlView(container: HTMLElement) {
               [ QR VERIFIED: ${escapeHtml(id)}-2026 ]
             </div>
           </div>
-          <button type="button" class="btn btn-primary" id="cert-print-btn">طباعة الشهادة</button>
+          <div class="toolbar-group" style="justify-content: flex-end;">
+            <button type="button" class="btn" id="cert-pdf-btn">تحميل PDF</button>
+            <button type="button" class="btn btn-primary" id="cert-print-btn">طباعة الشهادة</button>
+          </div>
         `
       );
-      document.getElementById('cert-print-btn')?.addEventListener('click', () => {
+      const buildCertBodyHtml = () => {
         const lh = store.state.letterhead;
         const st = store.state.students.find((x) => x.id === id);
-        const bodyHtml = `
+        return `
           <div style="border: 2px solid #0f172a; border-radius: 10px; padding: 22px;">
             ${buildOfficialHeaderHtml({
               letterhead: lh,
@@ -582,15 +754,27 @@ export function renderControlView(container: HTMLElement) {
             ${buildOfficialFooterHtml(['مربي الصف', 'رئيس الكنترول', 'مدير المدرسة'], true)}
           </div>
         `;
+      };
+      document.getElementById('cert-print-btn')?.addEventListener('click', () => {
         const printed = printHtmlDocument({
           title: `شهادة الطالب - ${item.name}`,
-          bodyHtml,
+          bodyHtml: buildCertBodyHtml(),
           paperSize: 'A4',
           orientation: 'portrait',
           marginMm: 12,
         });
         closeModal();
-        showToast(printed ? `تم إرسال شهادة (${item.name}) للطباعة الفعلية` : 'تعذر فتح نافذة الطباعة');
+        showToast(printed ? `تم تجهيز شهادة (${item.name}) وفتح نافذة الطباعة` : 'تعذر فتح نافذة الطباعة');
+      });
+      document.getElementById('cert-pdf-btn')?.addEventListener('click', async () => {
+        const ok = await downloadPdfDocument(`شهادة_${item.name}.pdf`, {
+          title: `شهادة الطالب - ${item.name}`,
+          bodyHtml: buildCertBodyHtml(),
+          paperSize: 'A4',
+          orientation: 'portrait',
+          marginMm: 12,
+        });
+        showToast(ok ? `تم تنزيل شهادة (${item.name}) بصيغة PDF` : 'تعذر إنشاء ملف PDF');
       });
     });
   });

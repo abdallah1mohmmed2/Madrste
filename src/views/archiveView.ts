@@ -16,6 +16,7 @@ import {
   buildOfficialHeaderHtml,
   printHtmlDocument,
 } from '../core/printEngine';
+import { openQuickEntryModal } from '../core/quickEntryModal';
 import { closeModal, openModal, showToast } from '../core/shell';
 import { store } from '../core/store';
 import type { ArchiveDocStatus } from '../core/types';
@@ -114,6 +115,7 @@ export function renderArchiveView(container: HTMLElement) {
             ذوو النواقص فقط
           </label>
         </div>
+        <button type="button" class="btn btn-sm btn-primary" id="ar-quick-entry-btn">مراجعة ملفات سريعة</button>
       </div>
 
       <div class="table-wrap">
@@ -163,6 +165,7 @@ export function renderArchiveView(container: HTMLElement) {
                   </td>
                   <td>
                     <div class="toolbar-group">
+                      <button type="button" class="btn btn-sm" data-ar-qe="${escapeHtml(st.id)}">كل الوثائق</button>
                       ${stats.missingList.length ? `<button type="button" class="btn btn-sm btn-warning" data-ar-notify="${st.id}">إشعار نواقص</button>` : ''}
                       ${st.status === 'منقول' ? `<button type="button" class="btn btn-sm btn-primary" data-ar-handover="${st.id}">سند تسليم</button>` : ''}
                     </div>
@@ -196,6 +199,100 @@ export function renderArchiveView(container: HTMLElement) {
   document.getElementById('ar-only-missing')?.addEventListener('change', (e) => {
     onlyMissing = (e.target as HTMLInputElement).checked;
     renderArchiveView(container);
+  });
+
+  const openArchiveQuickEntry = (initialStudentId?: string) => {
+    const qeItems = filtered.map((st) => ({
+      id: st.id,
+      label: st.name,
+      sublabel: `${st.grade} · ${st.archiveLocation}`,
+      searchText: `${st.id} ${st.archiveLocation}`,
+      data: st.id,
+    }));
+
+    openQuickEntryModal<string>({
+      title: 'مراجعة كل وثائق الطالب (الأرشيف)',
+      items: qeItems,
+      initialId: initialStudentId,
+      searchPlaceholder: 'ابحث باسم الطالب أو رقم الخزانة...',
+      saveLabel: 'حفظ الوثائق',
+      saveNextLabel: 'حفظ والتالي',
+      maxWidth: '720px',
+      getHeaderMeta: (item) => {
+        const stu = store.state.students.find((x) => x.id === item.data);
+        if (!stu) return '';
+        const stats = calcArchiveCompleteness(stu, store.state.archiveDocs[stu.id] || {});
+        return `<strong class="tabular-nums ${stats.pct === 100 ? 'status-success' : 'status-warning'}">الاكتمال: ${stats.pct}% (${stats.complete}/${stats.required})</strong>`;
+      },
+      renderBody: (item) => {
+        const stu = store.state.students.find((x) => x.id === item.data);
+        if (!stu) return '';
+        const docs = store.state.archiveDocs[stu.id] || {};
+        const reqDocs = ARCHIVE_DOC_KEYS.filter((d) => isArchiveDocRequired(stu, d.key));
+        if (!reqDocs.length) {
+          return `<div class="meta-line">لا توجد وثائق مطلوبة لهذا الصف.</div>`;
+        }
+        return reqDocs
+          .map((d) => {
+            const rec = docs[d.key] || { st: 'missing' as ArchiveDocStatus, copy: 'صورة عادية', verified: false, scan: null };
+            return `
+              <div class="qe-list-row" data-ar-qe-doc="${escapeHtml(d.key)}">
+                <strong style="font-size:var(--text-sm); min-width:140px;">${escapeHtml(d.label)}</strong>
+                <div class="toolbar-group" style="flex-wrap:wrap;">
+                  <select class="ctrl" style="min-height:32px; font-size:0.78rem;" data-ar-qe-st="${escapeHtml(d.key)}">
+                    <option value="ok" ${rec.st === 'ok' ? 'selected' : ''}>أصل موجود</option>
+                    <option value="partial" ${rec.st === 'partial' ? 'selected' : ''}>صورة فقط / ناقص</option>
+                    <option value="missing" ${rec.st === 'missing' ? 'selected' : ''}>غير موجود</option>
+                    <option value="borrowed" ${rec.st === 'borrowed' ? 'selected' : ''}>مُعار مؤقتاً</option>
+                  </select>
+                  <select class="ctrl" style="min-height:32px; font-size:0.78rem;" data-ar-qe-copy="${escapeHtml(d.key)}">
+                    <option value="أصل" ${rec.copy === 'أصل' ? 'selected' : ''}>أصل</option>
+                    <option value="صورة طبق الأصل" ${rec.copy === 'صورة طبق الأصل' ? 'selected' : ''}>طبق الأصل</option>
+                    <option value="صورة عادية" ${rec.copy === 'صورة عادية' ? 'selected' : ''}>صورة</option>
+                  </select>
+                  <label style="display:inline-flex; align-items:center; gap:4px; font-size:0.78rem; font-weight:600; cursor:pointer;">
+                    <input type="checkbox" data-ar-qe-ver="${escapeHtml(d.key)}" ${rec.verified ? 'checked' : ''} />
+                    <span>مُطابق</span>
+                  </label>
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+      },
+      onSave: (item, bodyEl) => {
+        const stu = store.state.students.find((x) => x.id === item.data);
+        if (!stu) return { ok: false, error: 'تعذر العثور على الطالب' };
+        const reqDocs = ARCHIVE_DOC_KEYS.filter((d) => isArchiveDocRequired(stu, d.key));
+        store.update((draft) => {
+          if (!draft.archiveDocs[stu.id]) draft.archiveDocs[stu.id] = {};
+          for (const d of reqDocs) {
+            const stSel = bodyEl.querySelector<HTMLSelectElement>(`[data-ar-qe-st="${d.key}"]`);
+            const copySel = bodyEl.querySelector<HTMLSelectElement>(`[data-ar-qe-copy="${d.key}"]`);
+            const verChk = bodyEl.querySelector<HTMLInputElement>(`[data-ar-qe-ver="${d.key}"]`);
+            if (!stSel) continue;
+            const prev = draft.archiveDocs[stu.id][d.key];
+            draft.archiveDocs[stu.id][d.key] = {
+              ...(prev || { scan: null }),
+              st: stSel.value as ArchiveDocStatus,
+              copy: copySel?.value || prev?.copy || 'أصل',
+              verified: Boolean(verChk?.checked),
+              scan: prev?.scan ?? null,
+            };
+          }
+          const targetStu = draft.students.find((x) => x.id === stu.id);
+          if (targetStu && calcArchiveCompleteness(targetStu, draft.archiveDocs[stu.id]).pct === 100) {
+            targetStu.archiveOverdue = false;
+          }
+        });
+        return { ok: true, message: `تم تحديث وثائق (${stu.name})` };
+      },
+    });
+  };
+
+  document.getElementById('ar-quick-entry-btn')?.addEventListener('click', () => openArchiveQuickEntry());
+  container.querySelectorAll<HTMLButtonElement>('[data-ar-qe]').forEach((btn) => {
+    btn.addEventListener('click', () => openArchiveQuickEntry(btn.dataset.arQe));
   });
 
   document.getElementById('ar-missing-report')?.addEventListener('click', () => {

@@ -147,6 +147,7 @@ export function getEntityDomainMeta(route: RouteId): {
     case 'subjectBooks':
     case 'studentProfile':
     case 'attendance':
+    case 'parentComms':
     case 'gradebook':
     case 'control':
       return { domain: 'students', label: 'قسم شؤون الطلاب' };
@@ -156,6 +157,7 @@ export function getEntityDomainMeta(route: RouteId): {
     case 'staffTimetable':
       return { domain: 'staff', label: 'قسم شؤون المدرسين والكادر' };
     case 'finance':
+    case 'transport':
     case 'textbooks':
     case 'archive':
       return { domain: 'finance', label: 'المالية والخدمات والموارد' };

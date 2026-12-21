@@ -600,10 +600,10 @@ export function renderTeacherDashboardView(container: HTMLElement) {
 
   container.innerHTML = `
     <!-- Clean Teacher Identity Header -->
-    <section class="surface-card" style="padding:16px 20px;">
+    <section class="surface-card">
       <div class="toolbar">
         <div>
-          <strong style="font-size:var(--text-lg);">مرحباً، ${escapeHtml(identity.displayName)}</strong>
+          <strong style="font-size:var(--text-base);">مرحباً، ${escapeHtml(identity.displayName)}</strong>
           <div class="meta-line">
             <span>المواد المسندة: <strong>${escapeHtml(identity.assignedSubjects.join('، ') || identity.specialty)}</strong></span>
             <span class="meta-sep">·</span>
@@ -622,9 +622,9 @@ export function renderTeacherDashboardView(container: HTMLElement) {
 
     <!-- Primary 3 Cards (Simple, Actionable, Uncluttered) -->
     <section class="bento-3col">
-      <div class="surface-card" style="gap:10px;">
+      <div class="surface-card" style="gap:7px;">
         <div class="section-head" style="flex-wrap:nowrap; gap:8px;">
-          <h2 class="section-title" style="font-size:1.05rem;">جدول حصصي اليوم</h2>
+          <h2 class="section-title">جدول حصصي اليوم</h2>
           <button type="button" class="btn btn-sm" style="white-space:nowrap; flex-shrink:0;" id="td-go-schedule">الجدول الكامل</button>
         </div>
         ${nowClock.isWeekend ? `<div class="meta-line status-info">عطلة نهاية الأسبوع (الخميس/الجمعة) — عرض جدول بداية الأسبوع القادم.</div>` : ''}
@@ -650,9 +650,9 @@ export function renderTeacherDashboardView(container: HTMLElement) {
         }
       </div>
 
-      <div class="surface-card" style="gap:10px;">
+      <div class="surface-card" style="gap:7px;">
         <div class="section-head" style="flex-wrap:nowrap; gap:8px;">
-          <h2 class="section-title" style="font-size:1.05rem;">المهام المعلقة</h2>
+          <h2 class="section-title">المهام المعلقة</h2>
           <span class="status-text ${pendingTasks.length ? 'status-warning' : 'status-success'}" style="white-space:nowrap; flex-shrink:0;">
             ${pendingTasks.length === 0 ? 'كل شيء مكتمل' : pendingTasks.length === 1 ? 'مهمة واحدة' : `${pendingTasks.length} مهام`}
           </span>
@@ -685,9 +685,9 @@ export function renderTeacherDashboardView(container: HTMLElement) {
         }
       </div>
 
-      <div class="surface-card" style="gap:10px;">
+      <div class="surface-card" style="gap:7px;">
         <div class="section-head" style="flex-wrap:nowrap; gap:8px;">
-          <h2 class="section-title" style="font-size:1.05rem;">حالة المزامنة</h2>
+          <h2 class="section-title">حالة المزامنة</h2>
           <span class="status-text status-${syncTone}" style="white-space:nowrap; flex-shrink:0;">
             ${s.offlineQueueCount > 0 || !isOnline ? 'أوفلاين' : 'متصل'}
           </span>
@@ -706,10 +706,10 @@ export function renderTeacherDashboardView(container: HTMLElement) {
       </div>
     </section>
 
-    <section class="surface-card" style="gap:10px;">
+    <section class="surface-card" style="gap:7px;">
       <div class="section-head" style="flex-wrap:wrap; gap:8px;">
         <div>
-          <h2 class="section-title" style="font-size:1.05rem;">بوابة الإعداد الأكاديمي والمناهج</h2>
+          <h2 class="section-title">بوابة الإعداد الأكاديمي والمناهج</h2>
           <div class="meta-line"><span>إعداد أوراق الاختبارات، متابعة خريطة المنهج التفاعلية (3D)، وإدارة مراجع وكتب المواد</span></div>
         </div>
         <div class="toolbar-group">
@@ -721,8 +721,8 @@ export function renderTeacherDashboardView(container: HTMLElement) {
     </section>
 
     <!-- Optional Everyday Teacher Tools (Progressive Disclosure Tabs) -->
-    <section class="surface-card" style="gap:14px;">
-      <div class="toolbar" style="padding-bottom:10px; border-bottom:1px solid var(--border-hairline);">
+    <section class="surface-card" style="gap:10px;">
+      <div class="toolbar" style="padding-bottom:8px; border-bottom:1px solid var(--border-hairline);">
         <div>
           <h2 class="section-title">أدوات الأستاذ اليومية</h2>
           <div class="meta-line"><span>إضافات اختيارية لتوفير وقتك داخل الفصل — جميعها تعمل بدون إنترنت</span></div>

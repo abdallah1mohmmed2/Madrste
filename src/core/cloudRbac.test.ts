@@ -354,6 +354,10 @@ test('computes exponential reconnect backoff and classifies retryable sync error
 test('includes newly synced AppState keys with strict RBAC boundaries', () => {
   assert.equal(getReadableRecordKeys('accountant').includes('communityProjects'), true);
   assert.equal(getWritableRecordKeys('accountant').includes('communityDonors'), true);
+  assert.equal(getReadableRecordKeys('accountant').includes('communityBillingConfig'), true);
+  assert.equal(getWritableRecordKeys('accountant').includes('communityBillingConfig'), true);
+  assert.equal(getReadableRecordKeys('supervisor').includes('communityBillingConfig'), false);
+  assert.equal(getReadableRecordKeys('teacher').includes('communityBillingConfig'), false);
   assert.equal(getReadableRecordKeys('supervisor').includes('communityProjects'), false);
   assert.equal(getReadableRecordKeys('teacher').includes('communityProjects'), false);
   assert.equal(getReadableRecordKeys('teacher').includes('staffPayrollSlips'), false);

@@ -12,6 +12,7 @@ import {
   getSchoolMonthHolidayDays,
   getSubjectsForGrade,
 } from '../core/logic';
+import { openQuickEntryModal } from '../core/quickEntryModal';
 import { closeModal, openModal, showToast } from '../core/shell';
 import { store } from '../core/store';
 import {
@@ -24,12 +25,19 @@ import {
 } from '../core/teacherPortalLogic';
 import { teacherPortalStore } from '../core/teacherPortalStore';
 import type { GradeCellValue } from '../core/types';
+import { registerViewCleanup } from '../core/viewLifecycle';
 import { selectReportTemplatePreset } from './reportsView';
 import { openTeacherWhatsAppModal } from './teacherSyncModal';
 
 let gradeFilter = 'all';
+let activeMenuCleanup: (() => void) | null = null;
 
 export function renderGradebookView(container: HTMLElement) {
+  if (activeMenuCleanup) {
+    activeMenuCleanup();
+    activeMenuCleanup = null;
+  }
+
   const s = store.state;
   const isTeacher = teacherPortalStore.isTeacherMode();
   const teacherIdentity = isTeacher ? teacherPortalStore.getActiveIdentity() : null;
@@ -75,7 +83,6 @@ export function renderGradebookView(container: HTMLElement) {
   let filledCells = 0;
   let sumEarned = 0;
   let topVal = -1;
-  let topName = '—';
   let riskCount = 0;
   let makeupCount = 0;
 
@@ -101,7 +108,6 @@ export function renderGradebookView(container: HTMLElement) {
     sumEarned += res.earned;
     if (res.earned > topVal) {
       topVal = res.earned;
-      topName = st?.name || row.studentId;
     }
     if (res.isAtRisk) riskCount++;
     if (res.hasMakeup) makeupCount++;
@@ -113,67 +119,51 @@ export function renderGradebookView(container: HTMLElement) {
   const avgEarned = enrichedRows.length ? (sumEarned / enrichedRows.length).toFixed(1) : '0.0';
   const fullMax = schema.cols.reduce((acc, c) => acc + c.max, 0);
 
+  let primaryWorkflowBtn = '';
+  if (s.gradebookWorkflow === 'draft') {
+    primaryWorkflowBtn = `<button type="button" class="btn btn-primary btn-sm" id="gb-submit-btn">إرسال للاعتماد</button>`;
+  } else if (!isTeacher && s.gradebookWorkflow === 'submitted') {
+    primaryWorkflowBtn = `<button type="button" class="btn btn-danger btn-sm" id="gb-lock-btn">قفل الكنترول النهائي</button>`;
+  } else if (!isTeacher && isLocked) {
+    primaryWorkflowBtn = `<button type="button" class="btn btn-warning btn-sm" id="gb-unlock-btn">طلب فتح تعديل</button>`;
+  }
+
   container.innerHTML = `
     ${
       isScopedTeacher
-        ? `<div class="notice-banner notice-info" style="margin-bottom: 12px;">
-            <span>نطاق رصد المعلم: تظهر موادك وشعبك المسندة إليك فقط (${escapeHtml(teacherIdentity?.assignedGrades.join('، ') || activeMember?.assignedGrades.join('، ') || '')}).${isTeacher && !teacherIdentity?.allowTermExamEntry ? ' يقتصر الرصد على أعمال السنة والمحصلات الشهرية.' : ''}</span>
+        ? `<div class="notice-banner notice-info" style="padding: 6px 10px; font-size: 0.78rem; margin-bottom: 6px;">
+            <span>نطاق رصد المعلم: ${escapeHtml(teacherIdentity?.assignedGrades.join('، ') || activeMember?.assignedGrades.join('، ') || '')}.${isTeacher && !teacherIdentity?.allowTermExamEntry ? ' يقتصر الرصد على أعمال السنة والمحصلات الشهرية.' : ''}</span>
           </div>`
         : ''
     }
     ${
       isTeacher && isLocked
-        ? `<div class="notice-banner notice-warning" style="margin-bottom: 12px;">
-            <span>تم إرسال الكشف للاعتماد وهو الآن <strong>للقراءة فقط</strong> — لتعديل أي درجة اطلب فتح الكشف من الكنترول.</span>
+        ? `<div class="notice-banner notice-warning" style="padding: 6px 10px; font-size: 0.78rem; margin-bottom: 6px;">
+            <span>الكشف مُعتمد وهو الآن <strong>للقراءة فقط</strong> — لتعديل أي درجة اطلب فتحه من الكنترول.</span>
           </div>`
         : ''
     }
-    <!-- Live Class Stats -->
-    <section class="bento-kpi">
-      <div class="kpi-card">
-        <div class="kpi-head"><span>نسبة إنجاز الرصد</span><span class="tabular-nums">${filledCells}/${totalCells}</span></div>
-        <div class="kpi-value tabular-nums">${compPct}%</div>
-        <div class="progress-track"><div class="progress-fill" style="width: ${compPct}%;"></div></div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-head"><span>متوسط درجات الشعبة</span><span>من ${fullMax}</span></div>
-        <div class="kpi-value tabular-nums">${avgEarned}</div>
-        <div class="meta-line"><span>${s.gradebookRounding === 'ceil' ? 'جبر الكسور للأعلى' : 'إبقاء الكسور عشرية'}</span></div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-head"><span>أعلى درجة مرصودة</span><span class="status-purple">الأول</span></div>
-        <div class="kpi-value tabular-nums">${topVal > 0 ? topVal : 0} / ${fullMax}</div>
-        <div class="meta-line"><span>${escapeHtml(topName)}</span></div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-head"><span>متعثرون / مؤجلون (ع)</span><span class="status-danger">متابعة</span></div>
-        <div class="kpi-value tabular-nums status-danger">${riskCount} طلاب</div>
-        <div class="meta-line"><span>اختبار تعويضي (ع): ${makeupCount}</span></div>
-      </div>
-    </section>
 
-    <!-- Main Gradebook Matrix -->
-    <section class="surface-card">
-      <div class="toolbar" style="padding-bottom: 10px; border-bottom: 1px solid var(--border-hairline);">
+    <section class="surface-card" style="gap: 10px;">
+      <div class="stu-filter-bar" style="padding-bottom: 8px; border-bottom: 1px solid var(--border-hairline);">
         <div class="segmented" aria-label="حالة اعتماد دفتر الدرجات">
           <span class="seg-btn ${s.gradebookWorkflow === 'draft' ? 'active' : ''}">1. مسودة</span>
-          <span class="seg-btn ${s.gradebookWorkflow === 'submitted' ? 'active' : ''}">2. مُعتمد من المعلم</span>
-          <span class="seg-btn ${s.gradebookWorkflow === 'locked' ? 'active' : ''}">3. مقفل من الكنترول</span>
+          <span class="seg-btn ${s.gradebookWorkflow === 'submitted' ? 'active' : ''}">2. مُعتمد</span>
+          <span class="seg-btn ${s.gradebookWorkflow === 'locked' ? 'active' : ''}">3. مقفل</span>
         </div>
-
-        <div class="toolbar-group">
-          <button type="button" class="btn btn-primary btn-sm" id="gb-submit-btn" ${s.gradebookWorkflow !== 'draft' ? 'disabled' : ''}>إرسال للاعتماد</button>
-          ${
-            isTeacher
-              ? ''
-              : `<button type="button" class="btn btn-danger btn-sm" id="gb-lock-btn" ${s.gradebookWorkflow !== 'submitted' ? 'disabled' : ''}>قفل الكنترول النهائي</button>
-                 ${isLocked ? `<button type="button" class="btn btn-warning btn-sm" id="gb-unlock-btn">طلب فتح تعديل</button>` : ''}`
-          }
+        <div class="compact-inline-summary tabular-nums">
+          <span>إنجاز: <strong>${compPct}%</strong> (${filledCells}/${totalCells})</span>
+          <span class="meta-sep">·</span>
+          <span>متوسط: <strong>${avgEarned}/${fullMax}</strong></span>
+          <span class="meta-sep">·</span>
+          <span>أعلى: <strong>${topVal > 0 ? topVal : 0}</strong></span>
+          <span class="meta-sep">·</span>
+          <span class="${riskCount > 0 ? 'status-danger' : ''}">متعثرون: <strong>${riskCount}</strong>${makeupCount ? ` (ع: ${makeupCount})` : ''}</span>
         </div>
       </div>
 
-      <div class="toolbar">
-        <div class="toolbar-group">
+      <div class="stu-toolbar">
+        <div class="stu-toolbar-start">
           <select id="gb-grade-select" class="ctrl" aria-label="تصفية الصف الدراسي">
             <option value="all" ${gradeFilter === 'all' ? 'selected' : ''}>${isScopedTeacher ? 'الصفوف المسندة' : 'كل الصفوف'} (${availableSubjects.length} مواد)</option>
             ${scopedClasses
@@ -189,45 +179,54 @@ export function renderGradebookView(container: HTMLElement) {
                 ? availableSubjects
                     .map((sub) => {
                       const breakdown = sub.cols.map((c) => `${c.label} ${c.max}`).join(' · ');
-                      return `<option value="${escapeHtml(sub.key)}" ${activeSchemaKey === sub.key ? 'selected' : ''}>المادة: ${escapeHtml(sub.name)} (${escapeHtml(breakdown)})</option>`;
+                      return `<option value="${escapeHtml(sub.key)}" ${activeSchemaKey === sub.key ? 'selected' : ''}>${escapeHtml(sub.name)} (${escapeHtml(breakdown)})</option>`;
                     })
                     .join('')
                 : `<option value="">لا توجد مواد محددة لهذا الصف</option>`
             }
           </select>
-          ${
-            isTeacher
-              ? ''
-              : `<select id="gb-rounding-select" class="ctrl" aria-label="سياسة الجبر">
-                  <option value="ceil" ${s.gradebookRounding === 'ceil' ? 'selected' : ''}>جبر الكسور (14.5 إلى 15)</option>
-                  <option value="exact" ${s.gradebookRounding === 'exact' ? 'selected' : ''}>إبقاء الكسور عشرية</option>
-                </select>`
-          }
         </div>
-        <div class="toolbar-group">
-          ${
-            !isLocked
-              ? `<button type="button" class="btn btn-sm" id="gb-voice-btn">${icon('upload', 14)}<span>رصد صوتي / إملاء سريع</span></button>`
-              : ''
-          }
-          ${
-            isTeacher
-              ? `<button type="button" class="btn btn-sm" id="gb-teacher-report-btn">${icon('print', 14)}<span>تقرير أعمالي</span></button>`
-              : `<button type="button" class="btn btn-sm" id="gb-annual-sheet-btn">${icon('print', 14)}<span>كشف أعمال السنة الرسمي</span></button>
-                 <button type="button" class="btn btn-sm" id="gb-manage-subjects-btn">${icon('textbooks', 14)}<span>إدارة الصفوف والمواد</span></button>`
-          }
-          <button type="button" class="btn btn-success btn-sm" id="gb-sync-att-btn" ${isLocked ? 'disabled' : ''}>
-            ${icon('refresh', 14)}
-            <span>سحب المواظبة من الحضور</span>
+        <div class="stu-toolbar-end">
+          <button type="button" class="btn btn-sm btn-primary" id="gb-quick-entry-btn">
+            ${icon(isLocked ? 'eye' : 'plus', 14)}
+            <span>${isLocked ? 'استعراض سريع' : 'رصد سريع'}</span>
           </button>
+          ${primaryWorkflowBtn}
+          <div class="stu-more-wrap">
+            <button type="button" class="btn btn-sm" id="gb-more-btn" aria-haspopup="true" aria-expanded="false">
+              <span>المزيد</span>
+              ${icon('chevronDown', 13)}
+            </button>
+            <div class="stu-more-menu" id="gb-more-menu" role="menu">
+              ${
+                !isLocked
+                  ? `<button type="button" class="stu-more-item" id="gb-voice-btn" role="menuitem">${icon('upload', 14)}<span>رصد صوتي / إملاء سريع</span></button>
+                     <button type="button" class="stu-more-item" id="gb-sync-att-btn" role="menuitem">${icon('refresh', 14)}<span>سحب المواظبة من الحضور</span></button>`
+                  : ''
+              }
+              ${
+                isTeacher
+                  ? `<button type="button" class="stu-more-item" id="gb-teacher-report-btn" role="menuitem">${icon('print', 14)}<span>تقرير أعمالي</span></button>`
+                  : `<button type="button" class="stu-more-item" id="gb-annual-sheet-btn" role="menuitem">${icon('print', 14)}<span>كشف أعمال السنة الرسمي</span></button>
+                     <button type="button" class="stu-more-item" id="gb-manage-subjects-btn" role="menuitem">${icon('textbooks', 14)}<span>إدارة الصفوف والمواد</span></button>
+                     <div class="stu-more-field">
+                       <label for="gb-rounding-select">سياسة جبر الكسور</label>
+                       <select id="gb-rounding-select" class="ctrl" aria-label="سياسة الجبر">
+                         <option value="ceil" ${s.gradebookRounding === 'ceil' ? 'selected' : ''}>جبر للأعلى (14.5 → 15)</option>
+                         <option value="exact" ${s.gradebookRounding === 'exact' ? 'selected' : ''}>إبقاء الكسور عشرية</option>
+                       </select>
+                     </div>`
+              }
+            </div>
+          </div>
         </div>
       </div>
 
-      <div class="meta-line" style="padding: 8px 12px; background: var(--surface-subtle); border-radius: var(--radius-sm);">
-        <span>اضغط Enter أو الأسهم للانتقال الرأسي</span><span class="meta-sep">·</span>
+      <div class="meta-line compact-legend">
+        <span>Enter أو الأسهم للتنقل الرأسي</span><span class="meta-sep">·</span>
         <span class="status-danger">غ: غائب (=0)</span><span class="meta-sep">·</span>
         <span class="status-warning">ع: بعذر (تعويضي)</span><span class="meta-sep">·</span>
-        <span class="status-purple">م: معفى (يُستثنى من المقام)</span>
+        <span class="status-purple">م: معفى</span>
       </div>
 
       <div class="table-wrap">
@@ -243,7 +242,7 @@ export function renderGradebookView(container: HTMLElement) {
                   <div>${escapeHtml(c.label)} / ${c.max}</div>
                   ${
                     c.bulk && !isLocked
-                      ? `<button type="button" class="btn btn-sm" style="min-height: 24px; padding: 2px 8px; margin-top: 4px;" data-bulk-col="${c.key}" data-bulk-max="${c.max}">الكل ${c.max}</button>`
+                      ? `<button type="button" class="btn btn-sm" style="min-height: 22px; padding: 1px 7px; margin-top: 3px;" data-bulk-col="${c.key}" data-bulk-max="${c.max}">الكل ${c.max}</button>`
                       : ''
                   }
                 </th>
@@ -261,9 +260,12 @@ export function renderGradebookView(container: HTMLElement) {
                 const suddenDrop = !Number.isNaN(writtenNum) && scores.written !== '' && row.prevWritten - writtenNum >= 8;
 
                 return `
-                <tr class="${res.isAtRisk ? 'row-alert' : ''}">
+                <tr class="stu-row-compact ${res.isAtRisk ? 'row-alert' : ''}">
                   <td class="sticky-right">
-                    <button type="button" class="student-link-btn" data-open-student="${escapeHtml(row.studentId)}">${escapeHtml(name)}</button>
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
+                      <button type="button" class="student-link-btn" data-open-student="${escapeHtml(row.studentId)}">${escapeHtml(name)}</button>
+                      <button type="button" class="btn btn-sm" style="min-height:22px; padding:1px 6px; font-size:0.72rem;" data-gb-qe-student="${escapeHtml(row.studentId)}">${isLocked ? 'عرض' : 'رصد'}</button>
+                    </div>
                     <div class="meta-line">
                       <span class="tabular-nums">حضور الشهر: ${attStats.pct}%</span>
                       ${attStats.examAbsent ? `<span class="meta-sep">·</span><span class="status-danger">غاب يوم الاختبار</span>` : ''}
@@ -325,7 +327,7 @@ export function renderGradebookView(container: HTMLElement) {
                           ? `<span class="status-warning">تعويضي (ع)</span>`
                           : `<span class="${res.isAtRisk ? 'status-danger' : 'status-success'} tabular-nums">${res.pct}%</span>`
                       }
-                      <button type="button" class="btn btn-sm" style="min-height: 26px; padding: 2px 7px;" data-slip-student="${row.studentId}">إشعار</button>
+                      <button type="button" class="btn btn-sm" style="min-height: 24px; padding: 1px 6px;" data-slip-student="${row.studentId}">إشعار</button>
                     </div>
                   </td>
                 </tr>
@@ -337,6 +339,45 @@ export function renderGradebookView(container: HTMLElement) {
       </div>
     </section>
   `;
+
+  // More dropdown toggle & outside click / Escape cleanup
+  const moreBtn = document.getElementById('gb-more-btn');
+  const moreMenu = document.getElementById('gb-more-menu');
+  const closeMoreMenu = () => {
+    moreMenu?.classList.remove('open');
+    moreBtn?.setAttribute('aria-expanded', 'false');
+  };
+  moreBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const willOpen = !moreMenu?.classList.contains('open');
+    moreMenu?.classList.toggle('open', willOpen);
+    moreBtn.setAttribute('aria-expanded', String(willOpen));
+  });
+  moreMenu?.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest('select, label, .stu-more-field')) {
+      e.stopPropagation();
+    }
+  });
+  const onDocClick = (e: MouseEvent) => {
+    const target = e.target as Node | null;
+    if (!moreMenu?.contains(target) && !moreBtn?.contains(target)) {
+      closeMoreMenu();
+    }
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') closeMoreMenu();
+  };
+  document.addEventListener('click', onDocClick);
+  document.addEventListener('keydown', onKeyDown);
+  const unregister = registerViewCleanup(() => {
+    document.removeEventListener('click', onDocClick);
+    document.removeEventListener('keydown', onKeyDown);
+  });
+  activeMenuCleanup = () => {
+    document.removeEventListener('click', onDocClick);
+    document.removeEventListener('keydown', onKeyDown);
+    unregister();
+  };
 
   document.getElementById('gb-grade-select')?.addEventListener('change', (e) => {
     gradeFilter = (e.target as HTMLSelectElement).value;
@@ -362,11 +403,13 @@ export function renderGradebookView(container: HTMLElement) {
   });
 
   document.getElementById('gb-annual-sheet-btn')?.addEventListener('click', () => {
+    closeMoreMenu();
     selectReportTemplatePreset('c7');
     store.navigate('reports');
   });
 
   document.getElementById('gb-teacher-report-btn')?.addEventListener('click', () => {
+    closeMoreMenu();
     store.navigate('reports');
   });
 
@@ -402,6 +445,7 @@ export function renderGradebookView(container: HTMLElement) {
 
   // Voice Quick-Entry / Arabic Dictation modal
   document.getElementById('gb-voice-btn')?.addEventListener('click', () => {
+    closeMoreMenu();
     const defaultCol = schema.cols[0];
     openModal(
       'الرصد الصوتي والإملاء السريع للدرجات',
@@ -499,17 +543,20 @@ export function renderGradebookView(container: HTMLElement) {
   });
 
   document.getElementById('gb-manage-subjects-btn')?.addEventListener('click', () => {
+    closeMoreMenu();
     store.navigate('gradesManagement');
   });
 
   document.getElementById('gb-rounding-select')?.addEventListener('change', (e) => {
     const val = (e.target as HTMLSelectElement).value as 'ceil' | 'exact';
+    closeMoreMenu();
     store.update((draft) => {
       draft.gradebookRounding = val;
     });
   });
 
   document.getElementById('gb-sync-att-btn')?.addEventListener('click', () => {
+    closeMoreMenu();
     store.update((draft) => {
       const dynHolidays = getSchoolMonthHolidayDays(draft.schoolCalendar, draft.selectedAttendanceDate);
       for (const row of draft.gradebookRows) {
@@ -633,6 +680,194 @@ export function renderGradebookView(container: HTMLElement) {
       });
       closeModal();
       showToast('تم فك القفل وتوثيق السبب في سجل التدقيق');
+    });
+  });
+
+  const openGradebookQuickEntry = (initialStudentId?: string) => {
+    const qeItems = enrichedRows.map((it) => ({
+      id: it.row.studentId,
+      label: it.st?.name || it.row.studentId,
+      sublabel: `${it.st?.grade || '—'} · حضور ${it.attStats.pct}%`,
+      searchText: `${it.row.studentId} ${it.st?.seat || ''}`,
+      data: it.row.studentId,
+    }));
+
+    openQuickEntryModal<string>({
+      title: `${isLocked ? 'استعراض' : 'رصد'} درجات: ${schema.name}`,
+      items: qeItems,
+      initialId: initialStudentId,
+      searchPlaceholder: 'ابحث باسم الطالب أو رقم الجلوس...',
+      saveLabel: 'حفظ',
+      saveNextLabel: 'حفظ والتالي',
+      readOnly: isLocked,
+      getHeaderMeta: (item) => {
+        const liveRow = store.state.gradebookRows.find((r) => r.studentId === item.data);
+        const liveScores = liveRow?.scores[activeSchemaKey] || {};
+        const liveRes = calcGradebookResult(liveScores, schema.cols, store.state.gradebookRounding);
+        return `<strong class="tabular-nums ${liveRes.isAtRisk ? 'status-danger' : 'status-success'}" id="gb-qe-live-total">${liveRes.earned} / ${liveRes.max} (${liveRes.pct}%)</strong>`;
+      },
+      renderBody: (item) => {
+        const liveRow = store.state.gradebookRows.find((r) => r.studentId === item.data);
+        const liveScores = liveRow?.scores[activeSchemaKey] || {};
+        const fieldsHtml = schema.cols
+          .map((c) => {
+            const val = liveScores[c.key] ?? '';
+            return `
+              <div class="qe-field-row" data-qe-col-wrap="${escapeHtml(c.key)}" data-qe-max="${c.max}">
+                <div>
+                  <strong style="font-size:var(--text-sm);">${escapeHtml(c.label)}</strong>
+                  <div class="meta-line tabular-nums">من ${c.max}</div>
+                </div>
+                <input
+                  type="text"
+                  class="ctrl tabular-nums"
+                  style="min-height:34px; text-align:center;"
+                  data-qe-score-input="${escapeHtml(c.key)}"
+                  value="${escapeHtml(val)}"
+                  placeholder="—"
+                  ${isLocked ? 'disabled' : ''}
+                  aria-label="${escapeHtml(c.label)}"
+                />
+                <div class="qe-chip-group">
+                  ${
+                    !isLocked
+                      ? `
+                        <button type="button" class="qe-chip" data-qe-set-col="${escapeHtml(c.key)}" data-qe-set-val="${c.max}" title="الدرجة الكاملة">${c.max}</button>
+                        <button type="button" class="qe-chip is-danger ${val === 'غ' ? 'active' : ''}" data-qe-set-col="${escapeHtml(c.key)}" data-qe-set-val="غ" title="غائب">غ</button>
+                        <button type="button" class="qe-chip is-warn ${val === 'ع' ? 'active' : ''}" data-qe-set-col="${escapeHtml(c.key)}" data-qe-set-val="ع" title="بعذر">ع</button>
+                        <button type="button" class="qe-chip ${val === 'م' ? 'active' : ''}" data-qe-set-col="${escapeHtml(c.key)}" data-qe-set-val="م" title="معفى">م</button>
+                      `
+                      : ''
+                  }
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+
+        const tagCounts = teacherPortalStore.getStudentTagCounts(item.data, activeSchemaKey);
+        const stObj = scopedStudents.find((x) => x.id === item.data);
+        const tagsHtml = !isLocked
+          ? `
+            <div style="display:flex; flex-direction:column; gap:4px; padding-top:4px;">
+              <span class="meta-line">وسوم سريعة (تُحدّث المواظبة):</span>
+              <div class="qe-chip-group">
+                ${BEHAVIOR_TAGS.map((t) => {
+                  const cnt = tagCounts[t.kind] || 0;
+                  return `<button type="button" class="btn btn-sm" style="min-height:26px; padding:2px 8px; font-size:0.74rem;" data-qe-btag="${t.kind}" data-qe-class="${escapeHtml(stObj?.grade || '')}">${escapeHtml(t.shortLabel)}${cnt > 0 ? ` (${cnt})` : ''}</button>`;
+                }).join('')}
+              </div>
+            </div>
+          `
+          : '';
+
+        return `${fieldsHtml}${tagsHtml}`;
+      },
+      bindBody: (bodyEl, item, controls) => {
+        const updateLivePreview = () => {
+          const tempScores: Record<string, GradeCellValue> = {};
+          bodyEl.querySelectorAll<HTMLInputElement>('[data-qe-score-input]').forEach((inp) => {
+            const raw = inp.value.trim();
+            if (raw === '' || raw === 'غ' || raw === 'ع' || raw === 'م') {
+              tempScores[inp.dataset.qeScoreInput!] = raw;
+            } else {
+              const n = Number(raw);
+              if (!Number.isNaN(n)) tempScores[inp.dataset.qeScoreInput!] = n;
+            }
+          });
+          const res = calcGradebookResult(tempScores, schema.cols, store.state.gradebookRounding);
+          const totalEl = document.getElementById('gb-qe-live-total');
+          if (totalEl) {
+            totalEl.textContent = `${res.earned} / ${res.max} (${res.pct}%)`;
+            totalEl.className = `tabular-nums ${res.isAtRisk ? 'status-danger' : 'status-success'}`;
+          }
+        };
+
+        bodyEl.querySelectorAll<HTMLInputElement>('[data-qe-score-input]').forEach((inp) => {
+          inp.addEventListener('input', updateLivePreview);
+        });
+
+        bodyEl.querySelectorAll<HTMLButtonElement>('[data-qe-set-col]').forEach((chip) => {
+          chip.addEventListener('click', () => {
+            const colKey = chip.dataset.qeSetCol!;
+            const val = chip.dataset.qeSetVal!;
+            const inp = bodyEl.querySelector<HTMLInputElement>(`[data-qe-score-input="${colKey}"]`);
+            if (inp) inp.value = val;
+            bodyEl.querySelectorAll<HTMLButtonElement>(`[data-qe-set-col="${colKey}"]`).forEach((p) => {
+              p.classList.toggle('active', p.dataset.qeSetVal === val && (val === 'غ' || val === 'ع' || val === 'م'));
+            });
+            updateLivePreview();
+          });
+        });
+
+        bodyEl.querySelectorAll<HTMLButtonElement>('[data-qe-btag]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const kind = btn.dataset.qeBtag as BehaviorTagKind;
+            const meta = BEHAVIOR_TAGS.find((t) => t.kind === kind);
+            teacherPortalStore.recordBehaviorTag({
+              studentId: item.data,
+              classCode: btn.dataset.qeClass || '',
+              subjectKey: activeSchemaKey,
+              kind,
+            });
+            store.update((draft) => {
+              draft.offlineQueueCount += 1;
+              const row = draft.gradebookRows.find((r) => r.studentId === item.data);
+              if (row && meta) {
+                if (!row.scores[activeSchemaKey]) row.scores[activeSchemaKey] = {};
+                const discCol = schema.cols.find((c) => c.key === 'discipline');
+                if (discCol) {
+                  const cur = Number(row.scores[activeSchemaKey].discipline);
+                  const base = Number.isNaN(cur) || row.scores[activeSchemaKey].discipline === '' ? discCol.max : cur;
+                  row.scores[activeSchemaKey].discipline = Math.max(0, Math.min(discCol.max, Math.round((base + meta.delta) * 2) / 2));
+                }
+              }
+            });
+            controls.rerenderCurrent();
+            controls.setNotice(`تم تسجيل "${meta?.label || ''}"`, 'success');
+          });
+        });
+      },
+      onSave: (item, bodyEl) => {
+        const parsedMap: Record<string, GradeCellValue> = {};
+        for (const c of schema.cols) {
+          const inp = bodyEl.querySelector<HTMLInputElement>(`[data-qe-score-input="${c.key}"]`);
+          const raw = (inp?.value ?? '').trim();
+          if (raw === '' || raw === 'غ' || raw === 'ع' || raw === 'م') {
+            parsedMap[c.key] = raw;
+          } else {
+            const num = Number(raw);
+            if (Number.isNaN(num) || num < 0 || num > c.max) {
+              return { ok: false, error: `قيمة "${c.label}" يجب أن تكون بين 0 و ${c.max} أو (غ، ع، م)` };
+            }
+            parsedMap[c.key] = num;
+          }
+        }
+        store.update((draft) => {
+          const row = draft.gradebookRows.find((r) => r.studentId === item.data);
+          if (!row) return;
+          if (!row.scores[activeSchemaKey]) row.scores[activeSchemaKey] = {};
+          for (const c of schema.cols) {
+            const oldVal = row.scores[activeSchemaKey][c.key];
+            const nextVal = parsedMap[c.key];
+            row.scores[activeSchemaKey][c.key] = nextVal;
+            if (oldVal !== '' && oldVal !== nextVal) {
+              row.history[c.key] = `عُدلت من (${oldVal}) إلى (${nextVal})`;
+            }
+          }
+        });
+        return { ok: true, message: `تم حفظ درجات ${item.label}` };
+      },
+    });
+  };
+
+  document.getElementById('gb-quick-entry-btn')?.addEventListener('click', () => {
+    openGradebookQuickEntry();
+  });
+
+  container.querySelectorAll<HTMLButtonElement>('[data-gb-qe-student]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      openGradebookQuickEntry(btn.dataset.gbQeStudent);
     });
   });
 

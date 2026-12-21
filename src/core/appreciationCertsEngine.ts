@@ -5,6 +5,9 @@ import type { AppState } from './store';
 export type CertAudience = 'student' | 'teacher';
 export type CertOrientation = 'landscape' | 'portrait';
 export type CertTextAlign = 'right' | 'center' | 'left';
+export type CertPhotoShape = 'circle' | 'rounded' | 'square' | 'portrait';
+export type CertBgFit = 'contain' | 'cover' | 'fill';
+export type CertUploadPreset = 'full' | 'preprinted';
 export type CertBuiltInThemeId =
   | 'classic-gold'
   | 'emerald-heritage'
@@ -21,19 +24,22 @@ export type CertFieldKey =
   | 'body'
   | 'date'
   | 'sigRight'
-  | 'sigLeft';
+  | 'sigLeft'
+  | 'recipientPhoto';
 
 export interface CertFieldLayout {
   key: CertFieldKey;
   label: string;
   xPct: number; // center X % (0..100) from left
   yPct: number; // center Y % (0..100) from top
-  widthPct: number; // box width % (10..96)
+  widthPct: number; // box width % (6..96)
   fontSizePt: number;
   color: string;
   align: CertTextAlign;
   bold: boolean;
   visible: boolean;
+  photoShape?: CertPhotoShape;
+  photoBorderWidthPx?: number;
 }
 
 export interface CertTextContent {
@@ -57,6 +63,7 @@ export interface CertRecipient {
   gradeOrDept: string;
   sectionOrRole: string;
   metricText: string;
+  photoDataUrl?: string;
 }
 
 export interface BuiltInCertTemplate {
@@ -79,6 +86,7 @@ export interface CustomCertTemplate {
   orientation: CertOrientation;
   imageDataUrl: string;
   printBackground: boolean;
+  bgFit?: CertBgFit;
   createdAt: string;
   fields?: Partial<Record<CertFieldKey, Partial<CertFieldLayout>>>;
 }
@@ -187,7 +195,74 @@ export const CERT_FIELD_LABELS: Record<CertFieldKey, string> = {
   date: 'تاريخ الإصدار',
   sigRight: 'التوقيع الأيمن',
   sigLeft: 'التوقيع الأيسر',
+  recipientPhoto: 'صورة المكرَّم (الطالب / المعلم)',
 };
+
+export function isSafeCertImageSrc(raw?: string): string {
+  if (!raw || typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (/^data:image\/(?:jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+    return trimmed;
+  }
+  if (/^https:\/\/[^\s"'<>]+$/i.test(trimmed)) {
+    return trimmed;
+  }
+  return '';
+}
+
+export interface CertSnapResult {
+  xPct: number;
+  yPct: number;
+  snappedX: boolean;
+  snappedY: boolean;
+}
+
+export function computeSnappedCertCoords(
+  rawX: number,
+  rawY: number,
+  snapEnabled: boolean,
+  threshold = 1.6
+): CertSnapResult {
+  let x = Math.max(4, Math.min(96, rawX));
+  let y = Math.max(4, Math.min(96, rawY));
+  let snappedX = false;
+  let snappedY = false;
+
+  if (snapEnabled) {
+    if (Math.abs(x - 50) <= threshold) {
+      x = 50;
+      snappedX = true;
+    }
+    if (Math.abs(y - 50) <= threshold) {
+      y = 50;
+      snappedY = true;
+    }
+  }
+
+  return {
+    xPct: Math.round(x * 2) / 2,
+    yPct: Math.round(y * 2) / 2,
+    snappedX,
+    snappedY,
+  };
+}
+
+export function applyCertUploadPreset(
+  orientation: CertOrientation,
+  preset: CertUploadPreset
+): Partial<Record<CertFieldKey, Partial<CertFieldLayout>>> {
+  const base = createDefaultFieldLayouts(orientation);
+  if (preset === 'full') return {};
+  const keepVisible = new Set<CertFieldKey>(['recipientName', 'recipientMeta', 'body']);
+  const out: Partial<Record<CertFieldKey, Partial<CertFieldLayout>>> = {};
+  (Object.keys(base) as CertFieldKey[]).forEach((k) => {
+    out[k] = {
+      ...base[k],
+      visible: keepVisible.has(k),
+    };
+  });
+  return out;
+}
 
 export function createDefaultFieldLayouts(
   orientation: CertOrientation,
@@ -315,6 +390,20 @@ export function createDefaultFieldLayouts(
       align: 'center',
       bold: true,
       visible: true,
+    },
+    recipientPhoto: {
+      key: 'recipientPhoto',
+      label: CERT_FIELD_LABELS.recipientPhoto,
+      xPct: isPort ? 18 : 14.5,
+      yPct: isPort ? 20 : 27,
+      widthPct: isPort ? 15 : 11,
+      fontSizePt: 11,
+      color: c('title', '#b48a2c'),
+      align: 'center',
+      bold: true,
+      visible: false,
+      photoShape: 'rounded',
+      photoBorderWidthPx: 3,
     },
   };
 }
@@ -584,7 +673,62 @@ export function buildAppreciationPrintCss(
       width: 100%;
       height: 100%;
       display: block;
+      object-fit: contain;
+    }
+    .ac-custom-bg-img.fit-cover {
       object-fit: cover;
+    }
+    .ac-custom-bg-img.fit-fill {
+      object-fit: fill;
+    }
+    .ac-guide-grid {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background-image:
+        linear-gradient(to right, rgba(29, 78, 216, 0.14) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(29, 78, 216, 0.14) 1px, transparent 1px);
+      background-size: 10% 10%;
+    }
+    .ac-guide-grid::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      border-left: 1.5px dashed rgba(29, 78, 216, 0.42);
+    }
+    .ac-guide-grid::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 50%;
+      border-top: 1.5px dashed rgba(29, 78, 216, 0.42);
+    }
+    .ac-snap-line-x,
+    .ac-snap-line-y {
+      position: absolute;
+      z-index: 4;
+      pointer-events: none;
+      display: none;
+    }
+    .ac-snap-line-x {
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      border-left: 1.5px solid #dc2626;
+    }
+    .ac-snap-line-y {
+      left: 0;
+      right: 0;
+      top: 50%;
+      border-top: 1.5px solid #dc2626;
+    }
+    .ac-snap-line-x.active,
+    .ac-snap-line-y.active {
+      display: block;
     }
     .ac-field {
       position: absolute;
@@ -596,20 +740,90 @@ export function buildAppreciationPrintCss(
       box-sizing: border-box;
       padding: 2px 6px;
       user-select: none;
+      touch-action: none;
     }
     .ac-field.editable {
       cursor: move;
       border-radius: 4px;
-      border: 1px dashed transparent;
+      border: 1px dashed rgba(29, 78, 216, 0.18);
       transition: border-color 0.15s, background-color 0.15s;
     }
     .ac-field.editable:hover {
-      border-color: rgba(29, 78, 216, 0.5);
+      border-color: rgba(29, 78, 216, 0.65);
       background: rgba(29, 78, 216, 0.05);
     }
     .ac-field.selected {
       border-color: #1d4ed8 !important;
-      background: rgba(29, 78, 216, 0.09) !important;
+      background: rgba(29, 78, 216, 0.08) !important;
+      z-index: 3;
+    }
+    .ac-resize-handle {
+      position: absolute;
+      left: -6px;
+      bottom: -6px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #1d4ed8;
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.35);
+      cursor: nwse-resize;
+      z-index: 5;
+      touch-action: none;
+    }
+    .ac-photo-field {
+      padding: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .ac-photo-frame {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      overflow: hidden;
+      background: #f8fafc;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+    }
+    .ac-photo-frame.shape-circle {
+      border-radius: 50%;
+    }
+    .ac-photo-frame.shape-rounded {
+      border-radius: 12px;
+    }
+    .ac-photo-frame.shape-square {
+      border-radius: 2px;
+    }
+    .ac-photo-frame.shape-portrait {
+      aspect-ratio: 3 / 4;
+      border-radius: 10px;
+    }
+    .ac-photo-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center top;
+      display: block;
+    }
+    .ac-photo-placeholder {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      color: #475569;
+      background: rgba(241, 245, 249, 0.92);
+      font-size: 8.5pt;
+      font-weight: 700;
+      text-align: center;
+      padding: 8px;
+      box-sizing: border-box;
+      border-radius: inherit;
     }
     .ac-sig-line {
       display: block;
@@ -641,6 +855,13 @@ export function buildAppreciationPrintCss(
         border-color: transparent !important;
         background: transparent !important;
       }
+      .ac-guide-grid,
+      .ac-snap-line-x,
+      .ac-snap-line-y,
+      .ac-resize-handle,
+      .ac-photo-placeholder {
+        display: none !important;
+      }
       ${printBackground ? '' : '.ac-bg-layer { display: none !important; }'}
     }`
         : ''
@@ -658,16 +879,28 @@ export interface RenderCertOptions {
   interactive?: boolean;
   selectedField?: CertFieldKey;
   bgOpacity?: number;
+  showGuides?: boolean;
+  recipientPhotoMap?: Record<string, string>;
 }
 
 export function renderAppreciationCertHtml(opts: RenderCertOptions): string {
   const { template, fields, text, recipient, schoolName, academicYear } = opts;
   const opacity = opts.bgOpacity ?? 1;
+  const bgFit: CertBgFit = template.kind === 'custom' ? (template.bgFit || 'contain') : 'cover';
+  const fitClass = bgFit === 'cover' ? 'fit-cover' : bgFit === 'fill' ? 'fit-fill' : 'fit-contain';
 
   const bgHtml =
     template.kind === 'custom'
-      ? `<div class="ac-bg-layer" style="opacity:${opacity};"><img class="ac-custom-bg-img" src="${escapeHtml(template.imageDataUrl)}" alt="${escapeHtml(template.name)}" /></div>`
+      ? `<div class="ac-bg-layer" style="opacity:${opacity};"><img class="ac-custom-bg-img ${fitClass}" src="${escapeHtml(isSafeCertImageSrc(template.imageDataUrl) || template.imageDataUrl)}" alt="${escapeHtml(template.name)}" /></div>`
       : `<div class="ac-bg-layer" style="opacity:${opacity};">${buildBuiltInFrameSvg(template)}</div>`;
+
+  const guidesHtml = opts.interactive
+    ? `${opts.showGuides ? '<div class="ac-guide-grid" aria-hidden="true"></div>' : ''}<div class="ac-snap-line-x" id="ac-snap-line-x" aria-hidden="true"></div><div class="ac-snap-line-y" id="ac-snap-line-y" aria-hidden="true"></div>`
+    : '';
+
+  const resolvedPhotoSrc = isSafeCertImageSrc(
+    recipient.photoDataUrl || opts.recipientPhotoMap?.[recipient.id]
+  );
 
   const valueFor = (k: CertFieldKey): string => {
     switch (k) {
@@ -691,16 +924,40 @@ export function renderAppreciationCertHtml(opts: RenderCertOptions): string {
         return `${escapeHtml(text.sigRightTitle)}<span class="ac-sig-line"></span><span class="ac-sig-name">${escapeHtml(text.sigRightName)}</span>`;
       case 'sigLeft':
         return `${escapeHtml(text.sigLeftTitle)}<span class="ac-sig-line"></span><span class="ac-sig-name">${escapeHtml(text.sigLeftName)}</span>`;
+      case 'recipientPhoto':
+        return '';
     }
   };
 
   const fieldsHtml = (Object.keys(fields) as CertFieldKey[])
-    .filter((k) => fields[k].visible)
+    .filter((k) => fields[k]?.visible)
     .map((k) => {
       const f = fields[k];
+      const isSelected = Boolean(opts.interactive && opts.selectedField === k);
+      const handleHtml = isSelected ? '<span class="ac-resize-handle" data-ac-resize="1" title="اسحب لتغيير الحجم"></span>' : '';
+
+      if (k === 'recipientPhoto') {
+        if (!resolvedPhotoSrc && !opts.interactive) return '';
+        const classes = ['ac-field', 'ac-photo-field'];
+        if (opts.interactive) classes.push('editable');
+        if (isSelected) classes.push('selected');
+        const shape = f.photoShape || 'rounded';
+        const borderW = f.bold ? Math.max(1, Math.min(10, Number(f.photoBorderWidthPx ?? 3))) : 0;
+        const borderCss = borderW > 0 ? `border:${borderW}px solid ${escapeHtml(f.color)};` : 'border:none;box-shadow:none;';
+        const style = [
+          `left:${f.xPct}%`,
+          `top:${f.yPct}%`,
+          `width:${f.widthPct}%`,
+        ].join(';');
+        const inner = resolvedPhotoSrc
+          ? `<img src="${escapeHtml(resolvedPhotoSrc)}" alt="${escapeHtml(recipient.name)}" />`
+          : `<div class="ac-photo-placeholder"><span>صورة المكرَّم</span><span style="font-size:7.5pt;font-weight:500;">ارفع صورة من الإعدادات</span></div>`;
+        return `<div class="${classes.join(' ')}" data-ac-field="${k}" style="${style}"><div class="ac-photo-frame shape-${shape}" style="${borderCss}">${inner}</div>${handleHtml}</div>`;
+      }
+
       const classes = ['ac-field'];
       if (opts.interactive) classes.push('editable');
-      if (opts.interactive && opts.selectedField === k) classes.push('selected');
+      if (isSelected) classes.push('selected');
       const style = [
         `left:${f.xPct}%`,
         `top:${f.yPct}%`,
@@ -710,15 +967,15 @@ export function renderAppreciationCertHtml(opts: RenderCertOptions): string {
         `text-align:${f.align}`,
         `font-weight:${f.bold ? 800 : 500}`,
       ].join(';');
-      return `<div class="${classes.join(' ')}" data-ac-field="${k}" style="${style}">${valueFor(k)}</div>`;
+      return `<div class="${classes.join(' ')}" data-ac-field="${k}" style="${style}">${valueFor(k)}${handleHtml}</div>`;
     })
     .join('');
 
-  return `<div class="ac-sheet ac-sheet-page" data-ac-recipient="${escapeHtml(recipient.id)}">${bgHtml}${fieldsHtml}</div>`;
+  return `<div class="ac-sheet ac-sheet-page" data-ac-recipient="${escapeHtml(recipient.id)}">${bgHtml}${guidesHtml}${fieldsHtml}</div>`;
 }
 
 export function buildAppreciationStandaloneHtml(
-  opts: Omit<RenderCertOptions, 'interactive' | 'selectedField' | 'recipient'>,
+  opts: Omit<RenderCertOptions, 'interactive' | 'selectedField' | 'recipient' | 'showGuides'>,
   recipients: CertRecipient[],
   docTitle: string
 ): string {

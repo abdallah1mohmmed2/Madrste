@@ -688,10 +688,15 @@ function openExamReviewModal(container: HTMLElement, paper: ExamPaper, grade: Gr
                       <strong>س${idx + 1}: ${escapeHtml(q.prompt)}</strong>
                       <span class="tabular-nums" style="white-space:nowrap;font-weight:700;">${q.marks} درجات</span>
                     </div>
-                    <div class="meta-line">${escapeHtml(QUESTION_TYPE_LABELS[q.type])}${q.correctAnswer ? ` · الإجابة النموذجية: ${escapeHtml(q.correctAnswer)}` : ''}</div>
+                    <div class="meta-line">${escapeHtml(QUESTION_TYPE_LABELS[q.type])}${q.correctAnswer ? ` · الإجابة النموذجية: ${escapeHtml(q.correctAnswer)}` : ''}${q.blanksAnswers?.length ? ` · الفراغات: ${escapeHtml(q.blanksAnswers.join('، '))}` : ''}</div>
                     ${
                       q.options?.length
                         ? `<div class="meta-line">${q.options.map((o, i) => `(${['أ', 'ب', 'ج', 'د'][i] || i + 1}) ${escapeHtml(o)}`).join(' · ')}</div>`
+                        : ''
+                    }
+                    ${
+                      q.matchingPairs?.length
+                        ? `<div class="meta-line">${q.matchingPairs.map((p) => `${escapeHtml(p.left)} ⇄ ${escapeHtml(p.right)}`).join(' · ')}</div>`
                         : ''
                     }
                   </div>

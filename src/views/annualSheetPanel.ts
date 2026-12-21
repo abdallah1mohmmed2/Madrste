@@ -23,16 +23,26 @@ let dataSourceMode: DataSourceMode = 'live_store';
 let mockSubjectCount = 10;
 let liveClassCode = '';
 let previewScaleMode: 'fit' | 'actual' = 'fit';
+let settingsOpen = false;
 
 let sheetConfig: AnnualSheetConfig = getDefaultAnnualConfig();
 let subjectIncludeOverrides: Record<string, boolean> = {};
 
+let activeMenuCleanup: (() => void) | null = null;
 let activeAnnualPrintCleanup: (() => void) | null = null;
 let activeAnnualPrintTimer: number | null = null;
 let activeAnnualFallbackTimer: number | null = null;
 let unregisterAnnualCleanup: (() => void) | null = null;
 
+function disposeAnnualMenu() {
+  if (activeMenuCleanup) {
+    activeMenuCleanup();
+    activeMenuCleanup = null;
+  }
+}
+
 function disposeAnnualPrintResources() {
+  disposeAnnualMenu();
   if (activeAnnualPrintTimer !== null) {
     window.clearTimeout(activeAnnualPrintTimer);
     activeAnnualPrintTimer = null;
@@ -130,6 +140,7 @@ export function renderAnnualSheetWorkspace(
   container: HTMLElement,
   onAfterPrint?: (summary: string) => void
 ) {
+  disposeAnnualMenu();
   if (!unregisterAnnualCleanup) {
     unregisterAnnualCleanup = registerViewCleanup(disposeAnnualPrintResources);
   }
@@ -138,177 +149,149 @@ export function renderAnnualSheetWorkspace(
   const rendered = renderAnnualSheetsHtml(effectiveConfig, subjects, students, 20);
   const sheetStyles = buildAnnualSheetStyles(rendered.density);
   ensureDynamicStyleTag(sheetStyles);
-
-  const logoLabels: Array<{ slot: 'right' | 'center' | 'left'; label: string }> = [
-    { slot: 'right', label: 'شعار اليمين' },
-    { slot: 'center', label: 'شعار الوسط' },
-    { slot: 'left', label: 'شعار اليسار' },
-  ];
+  const includedCount = subjects.filter((sub) => sub.includeInTotal).length;
 
   container.innerHTML = `
-    <section class="surface-card ys-no-print">
-      <div class="section-head">
-        <div>
-          <h2 class="section-title">قالب كشف رصد درجات أعمال السنة لاختبارات النقل المدرسية (المعتمد)</h2>
-          <div class="meta-line">
-            <span>${escapeHtml(rendered.density.modeLabel)}</span>
-            <span class="meta-sep">·</span>
-            <span class="tabular-nums">${students.length} طالباً · ${rendered.pages.length} صفحات (20 طالب/صفحة)</span>
-            <span class="meta-sep">·</span>
-            <span class="tabular-nums">المجموع الكلي: من ${rendered.maxTotal}</span>
+    <div class="ot-studio">
+      <section class="surface-card ot-deck-card">
+        <div class="ot-command-bar ys-no-print">
+          <div class="ot-command-title">
+            <h2 class="section-title">كشف رصد درجات أعمال السنة لاختبارات النقل المدرسية</h2>
+            <div class="meta-line">
+              <span>${escapeHtml(rendered.density.modeLabel)}</span>
+              <span class="meta-sep">·</span>
+              <span class="tabular-nums">${students.length} طالباً · ${rendered.pages.length} صفحات</span>
+              <span class="meta-sep">·</span>
+              <span class="tabular-nums">المواد الداخلة: ${includedCount}/${subjects.length} (من ${rendered.maxTotal})</span>
+            </div>
           </div>
-        </div>
-        <div class="toolbar-group">
-          <button type="button" class="btn btn-sm" id="ys-edit-meta-btn">تعديل الترويسة والتعهد والتوقيعات</button>
-          <button type="button" class="btn btn-sm btn-success" id="ys-download-html-btn">تنزيل HTML مستقل</button>
-          <button type="button" class="btn btn-sm" id="ys-download-pdf-btn">تحميل PDF مباشر</button>
-          <button type="button" class="btn btn-sm btn-primary" id="ys-print-btn">${icon('print', 15)}<span>طباعة رسمية (${rendered.density.paperSize})</span></button>
-        </div>
-      </div>
 
-      <!-- Quick Control Panel Before Print -->
-      <div class="form-grid" style="grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));">
-        <div class="form-field">
-          <label for="ys-source-mode">مصدر البيانات</label>
-          <select id="ys-source-mode" class="ctrl">
-            <option value="live_store" ${dataSourceMode === 'live_store' ? 'selected' : ''}>بيانات المدرسة الحية (${s.students.length} طلاب)</option>
-            <option value="mock_25x10" ${dataSourceMode === 'mock_25x10' ? 'selected' : ''}>بيانات اختبارية شاملة (25 طالباً للمحاكاة)</option>
-          </select>
-        </div>
-
-        ${
-          dataSourceMode === 'mock_25x10'
-            ? `
-          <div class="form-field">
-            <label for="ys-mock-sub-count">عدد المواد (اختبار التحجيم 5–13)</label>
-            <select id="ys-mock-sub-count" class="ctrl">
-              ${[5, 6, 7, 8, 9, 10, 11, 12, 13]
-                .map(
-                  (cnt) => `
-                <option value="${cnt}" ${mockSubjectCount === cnt ? 'selected' : ''}>
-                  ${cnt} مواد ${cnt <= 8 ? '(A4 8.5pt)' : cnt <= 10 ? '(A4 مضغوط 7pt)' : '(A3 تلقائي)'}
-                </option>
-              `
-                )
-                .join('')}
-            </select>
-          </div>
-        `
-            : `
-          <div class="form-field">
-            <label for="ys-live-class">الصف والشعبة (من النظام)</label>
-            <select id="ys-live-class" class="ctrl">
-              ${s.classes
-                .map(
-                  (cls) =>
-                    `<option value="${escapeHtml(cls.code)}" ${liveClassCode === cls.code ? 'selected' : ''}>${escapeHtml(cls.label)}</option>`
-                )
-                .join('')}
-            </select>
-          </div>
-        `
-        }
-
-        <div class="form-field">
-          <label for="ys-paper-mode">مقاس الورق (أفقي)</label>
-          <select id="ys-paper-mode" class="ctrl">
-            <option value="auto" ${sheetConfig.paperMode === 'auto' ? 'selected' : ''}>تلقائي حسب عدد المواد (${rendered.density.paperSize})</option>
-            <option value="A4" ${sheetConfig.paperMode === 'A4' ? 'selected' : ''}>A4 أفقي (297 × 210 ملم)</option>
-            <option value="A3" ${sheetConfig.paperMode === 'A3' ? 'selected' : ''}>A3 أفقي (420 × 297 ملم)</option>
-          </select>
-        </div>
-
-        <div class="form-field">
-          <label for="ys-preview-scale">وضع عرض المعاينة</label>
-          <select id="ys-preview-scale" class="ctrl">
-            <option value="fit" ${previewScaleMode === 'fit' ? 'selected' : ''}>ملاءمة عرض الشاشة</option>
-            <option value="actual" ${previewScaleMode === 'actual' ? 'selected' : ''}>الحجم الطباعي الفعلي (1:1)</option>
-          </select>
-        </div>
-      </div>
-
-      <!-- Column Visibility & Group Toggles -->
-      <div class="toolbar" style="padding: 8px 12px; background: var(--surface-subtle); border-radius: var(--radius-md); border: 1px solid var(--border-hairline);">
-        <div class="toolbar-group" style="font-size: var(--text-xs); font-weight: 700;">
-          <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
-            <input type="checkbox" id="ys-tg-prevcerts" ${sheetConfig.showPrevCerts ? 'checked' : ''} />
-            إظهار أعمدة الشهادات السابقة (8 أعمدة)
-          </label>
-          <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
-            <input type="checkbox" id="ys-tg-notes" ${sheetConfig.showNotes ? 'checked' : ''} />
-            إظهار عمود الملاحظات
-          </label>
-          <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
-            <input type="checkbox" id="ys-tg-groups" ${sheetConfig.showGroupDividers ? 'checked' : ''} />
-            فواصل المجموعات (ذكور/إناث · ناجح/راسب)
-          </label>
-        </div>
-      </div>
-
-      <!-- Flexible 3-Logo Slots & Subject Total-Inclusion Bar -->
-      <div class="bento-equal-2">
-        <div style="border: 1px solid var(--border-hairline); border-radius: var(--radius-md); padding: 10px 12px; background: var(--surface-subtle); display: flex; flex-direction: column; gap: 8px;">
-          <strong style="font-size: var(--text-xs); color: var(--text-muted);">إدارة الشعارات الثلاثة (تغيير / إزالة نهائية)</strong>
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px;">
-            ${logoLabels
-              .map(({ slot, label }) => {
-                const slotData = sheetConfig.logos[slot];
-                return `
-                <div style="border: 1px solid var(--border-hairline); border-radius: 8px; padding: 7px; background: var(--surface); display: flex; flex-direction: column; gap: 5px; font-size: var(--text-xs);">
-                  <label style="display: flex; align-items: center; justify-content: space-between; font-weight: 700; cursor: pointer;">
-                    <span>${label}</span>
-                    <input type="checkbox" data-logo-toggle="${slot}" ${slotData.enabled ? 'checked' : ''} />
-                  </label>
-                  <div style="display: flex; gap: 4px; flex-wrap: wrap;">
-                    <label class="btn btn-sm" style="min-height: 26px; padding: 2px 7px; flex: 1; font-size: 0.7rem;">
-                      رفع صورة
-                      <input type="file" accept="image/*" data-logo-upload="${slot}" style="display: none;" />
-                    </label>
-                    ${
-                      slotData.customDataUrl
-                        ? `<button type="button" class="btn btn-sm btn-danger" style="min-height: 26px; padding: 2px 7px; font-size: 0.7rem;" data-logo-reset="${slot}">افتراضي</button>`
-                        : ''
-                    }
-                  </div>
-                </div>
-              `;
-              })
-              .join('')}
+          <div class="ot-command-actions">
+            <button type="button" class="btn btn-sm" id="ys-toggle-settings" aria-expanded="${settingsOpen}">
+              <span>${settingsOpen ? 'إخفاء الإعدادات' : 'إعدادات الكشف'}</span>
+            </button>
+            <button type="button" class="btn btn-sm" id="ys-download-pdf-btn">${icon('import', 14)}<span>تحميل PDF</span></button>
+            <button type="button" class="btn btn-sm btn-primary" id="ys-print-btn">${icon('print', 14)}<span>طباعة (${rendered.density.paperSize})</span></button>
+            <div class="stu-more-wrap">
+              <button type="button" class="btn btn-sm" id="ys-more-btn" aria-haspopup="true" aria-expanded="false">
+                <span>المزيد</span>
+                ${icon('chevronDown', 13)}
+              </button>
+              <div class="stu-more-menu" id="ys-more-menu" role="menu">
+                <button type="button" class="stu-more-item" id="ys-edit-meta-btn" role="menuitem">${icon('control', 14)}<span>تعديل الترويسة والتعهد والتوقيعات</span></button>
+                <button type="button" class="stu-more-item" id="ys-logos-modal-btn" role="menuitem">${icon('upload', 14)}<span>إدارة الشعارات الثلاثة</span></button>
+                <button type="button" class="stu-more-item" id="ys-subjects-modal-btn" role="menuitem">${icon('gradebook', 14)}<span>المواد الداخلة في المجموع (${includedCount}/${subjects.length})</span></button>
+                <button type="button" class="stu-more-item" id="ys-download-html-btn" role="menuitem">${icon('reports', 14)}<span>تنزيل HTML مستقل</span></button>
+              </div>
+            </div>
           </div>
         </div>
 
-        <div style="border: 1px solid var(--border-hairline); border-radius: var(--radius-md); padding: 10px 12px; background: var(--surface-subtle); display: flex; flex-direction: column; gap: 8px;">
-          <strong style="font-size: var(--text-xs); color: var(--text-muted);">المواد الداخلة في المجموع الكلي (${rendered.maxTotal} من ${subjects.length * 100})</strong>
-          <div style="display: flex; flex-wrap: wrap; gap: 6px;">
-            ${subjects
-              .map(
-                (sub) => `
-              <label style="display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 6px; border: 1px solid ${sub.includeInTotal ? 'var(--border-hairline)' : 'rgba(217,119,6,0.4)'}; background: ${sub.includeInTotal ? 'var(--surface)' : 'var(--warning-soft)'}; font-size: 0.72rem; font-weight: 700; cursor: pointer;">
-                <input type="checkbox" data-sub-include="${escapeHtml(sub.key)}" ${sub.includeInTotal ? 'checked' : ''} />
-                <span>${escapeHtml(sub.name)}${sub.includeInTotal ? '' : ' (مستثناة)'}</span>
-              </label>
+        <!-- Collapsible Compact Settings Drawer -->
+        <div class="ot-settings-drawer ys-no-print ${settingsOpen ? '' : 'collapsed'}" id="ys-settings-drawer" style="grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));">
+          <div class="ot-settings-col">
+            <div class="ot-col-head">
+              <span class="ot-col-title">مصدر البيانات والصف</span>
+            </div>
+            <div class="form-field">
+              <label for="ys-source-mode">مصدر البيانات</label>
+              <select id="ys-source-mode" class="ctrl">
+                <option value="live_store" ${dataSourceMode === 'live_store' ? 'selected' : ''}>بيانات المدرسة الحية (${s.students.length} طلاب)</option>
+                <option value="mock_25x10" ${dataSourceMode === 'mock_25x10' ? 'selected' : ''}>بيانات اختبارية شاملة (25 طالباً)</option>
+              </select>
+            </div>
+            ${
+              dataSourceMode === 'mock_25x10'
+                ? `
+              <div class="form-field">
+                <label for="ys-mock-sub-count">عدد المواد (اختبار التحجيم 5–13)</label>
+                <select id="ys-mock-sub-count" class="ctrl">
+                  ${[5, 6, 7, 8, 9, 10, 11, 12, 13]
+                    .map(
+                      (cnt) =>
+                        `<option value="${cnt}" ${mockSubjectCount === cnt ? 'selected' : ''}>${cnt} مواد ${cnt <= 8 ? '(A4 8.5pt)' : cnt <= 10 ? '(A4 مضغوط 7pt)' : '(A3 تلقائي)'}</option>`
+                    )
+                    .join('')}
+                </select>
+              </div>
             `
-              )
-              .join('')}
+                : `
+              <div class="form-field">
+                <label for="ys-live-class">الصف والشعبة</label>
+                <select id="ys-live-class" class="ctrl">
+                  ${s.classes
+                    .map(
+                      (cls) =>
+                        `<option value="${escapeHtml(cls.code)}" ${liveClassCode === cls.code ? 'selected' : ''}>${escapeHtml(cls.label)}</option>`
+                    )
+                    .join('')}
+                </select>
+              </div>
+            `
+            }
+          </div>
+
+          <div class="ot-settings-col">
+            <div class="ot-col-head">
+              <span class="ot-col-title">الورق والمعاينة</span>
+            </div>
+            <div class="form-grid">
+              <div class="form-field">
+                <label for="ys-paper-mode">مقاس الورق (أفقي)</label>
+                <select id="ys-paper-mode" class="ctrl">
+                  <option value="auto" ${sheetConfig.paperMode === 'auto' ? 'selected' : ''}>تلقائي (${rendered.density.paperSize})</option>
+                  <option value="A4" ${sheetConfig.paperMode === 'A4' ? 'selected' : ''}>A4 أفقي</option>
+                  <option value="A3" ${sheetConfig.paperMode === 'A3' ? 'selected' : ''}>A3 أفقي</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="ys-preview-scale">وضع عرض المعاينة</label>
+                <select id="ys-preview-scale" class="ctrl">
+                  <option value="fit" ${previewScaleMode === 'fit' ? 'selected' : ''}>ملاءمة الشاشة</option>
+                  <option value="actual" ${previewScaleMode === 'actual' ? 'selected' : ''}>الحجم الفعلي (1:1)</option>
+                </select>
+              </div>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm" id="ys-logos-modal-btn-inline">الشعارات الثلاثة</button>
+              <button type="button" class="btn btn-sm" id="ys-subjects-modal-btn-inline">المواد (${includedCount}/${subjects.length})</button>
+            </div>
+          </div>
+
+          <div class="ot-settings-col">
+            <div class="ot-col-head">
+              <span class="ot-col-title">الأعمدة والفواصل</span>
+            </div>
+            <label class="ot-toggle-label">
+              <input type="checkbox" id="ys-tg-prevcerts" ${sheetConfig.showPrevCerts ? 'checked' : ''} />
+              <span>إظهار أعمدة الشهادات السابقة (8 أعمدة)</span>
+            </label>
+            <label class="ot-toggle-label">
+              <input type="checkbox" id="ys-tg-notes" ${sheetConfig.showNotes ? 'checked' : ''} />
+              <span>إظهار عمود الملاحظات</span>
+            </label>
+            <label class="ot-toggle-label">
+              <input type="checkbox" id="ys-tg-groups" ${sheetConfig.showGroupDividers ? 'checked' : ''} />
+              <span>فواصل المجموعات (ذكور/إناث · ناجح/راسب)</span>
+            </label>
           </div>
         </div>
-      </div>
-    </section>
 
-    <!-- Multi-page Print Preview Stage -->
-    <section
-      class="ys-preview-stage"
-      style="
-        background: #cbd5e1;
-        border: 1px solid var(--border-strong);
-        border-radius: var(--radius-lg);
-        padding: 16px;
-        overflow-x: auto;
-        ${previewScaleMode === 'fit' ? `zoom: ${rendered.density.paperSize === 'A3' ? '0.68' : '0.94'};` : ''}
-      "
-    >
-      ${rendered.html}
-    </section>
+        <!-- Full-Width Multi-page Print Preview Stage -->
+        <div
+          class="ys-preview-stage"
+          style="
+            background: #cbd5e1;
+            border-top: 1px solid var(--border-hairline);
+            padding: 16px;
+            overflow-x: auto;
+            ${previewScaleMode === 'fit' ? `zoom: ${rendered.density.paperSize === 'A3' ? '0.68' : '0.94'};` : ''}
+          "
+        >
+          ${rendered.html}
+        </div>
+      </section>
+    </div>
   `;
 
   document.getElementById('ys-source-mode')?.addEventListener('change', (e) => {
@@ -351,51 +334,146 @@ export function renderAnnualSheetWorkspace(
     renderAnnualSheetWorkspace(container, onAfterPrint);
   });
 
-  container.querySelectorAll<HTMLInputElement>('[data-logo-toggle]').forEach((chk) => {
-    chk.addEventListener('change', () => {
-      const slot = chk.dataset.logoToggle as 'right' | 'center' | 'left';
-      sheetConfig.logos[slot].enabled = chk.checked;
-      renderAnnualSheetWorkspace(container, onAfterPrint);
-    });
+  document.getElementById('ys-toggle-settings')?.addEventListener('click', () => {
+    settingsOpen = !settingsOpen;
+    renderAnnualSheetWorkspace(container, onAfterPrint);
   });
 
-  container.querySelectorAll<HTMLInputElement>('[data-logo-upload]').forEach((inp) => {
-    inp.addEventListener('change', () => {
-      const slot = inp.dataset.logoUpload as 'right' | 'center' | 'left';
-      const file = inp.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (!container.isConnected) return;
-        if (typeof reader.result === 'string') {
-          sheetConfig.logos[slot].customDataUrl = reader.result;
-          sheetConfig.logos[slot].enabled = true;
-          renderAnnualSheetWorkspace(container, onAfterPrint);
-          showToast('تم تحديث الشعار في الترويسة بنجاح');
-        }
-      };
-      reader.readAsDataURL(file);
+  const moreBtn = document.getElementById('ys-more-btn');
+  const moreMenu = document.getElementById('ys-more-menu');
+  if (moreBtn && moreMenu) {
+    moreBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const open = moreMenu.classList.toggle('open');
+      moreBtn.setAttribute('aria-expanded', String(open));
     });
-  });
+    const closeMenu = (e: Event) => {
+      if (e instanceof KeyboardEvent && e.key !== 'Escape') return;
+      if (e instanceof MouseEvent && moreMenu.contains(e.target as Node)) return;
+      moreMenu.classList.remove('open');
+      moreBtn.setAttribute('aria-expanded', 'false');
+    };
+    document.addEventListener('click', closeMenu);
+    document.addEventListener('keydown', closeMenu);
+    activeMenuCleanup = () => {
+      document.removeEventListener('click', closeMenu);
+      document.removeEventListener('keydown', closeMenu);
+    };
+  }
 
-  container.querySelectorAll<HTMLButtonElement>('[data-logo-reset]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const slot = btn.dataset.logoReset as 'right' | 'center' | 'left';
-      sheetConfig.logos[slot].customDataUrl = null;
-      sheetConfig.logos[slot].enabled = true;
-      renderAnnualSheetWorkspace(container, onAfterPrint);
+  const openLogosModal = () => {
+    moreMenu?.classList.remove('open');
+    const logoLabels: Array<{ slot: 'right' | 'center' | 'left'; label: string }> = [
+      { slot: 'right', label: 'شعار اليمين' },
+      { slot: 'center', label: 'شعار الوسط' },
+      { slot: 'left', label: 'شعار اليسار' },
+    ];
+    openModal(
+      'إدارة الشعارات الثلاثة لترويسة الكشف',
+      `
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap:10px;">
+          ${logoLabels
+            .map(({ slot, label }) => {
+              const slotData = sheetConfig.logos[slot];
+              return `
+                <div style="border:1px solid var(--border-hairline); border-radius:8px; padding:12px; background:var(--surface-subtle); display:flex; flex-direction:column; gap:8px;">
+                  <label style="display:flex; align-items:center; justify-content:space-between; font-weight:700; font-size:var(--text-sm); cursor:pointer;">
+                    <span>${label}</span>
+                    <input type="checkbox" data-modal-logo-toggle="${slot}" ${slotData.enabled ? 'checked' : ''} />
+                  </label>
+                  <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <label class="btn btn-sm btn-primary" style="cursor:pointer; flex:1; justify-content:center;">
+                      رفع صورة
+                      <input type="file" accept="image/*" data-modal-logo-upload="${slot}" style="display:none;" />
+                    </label>
+                    ${slotData.customDataUrl ? `<button type="button" class="btn btn-sm" data-modal-logo-reset="${slot}">افتراضي</button>` : ''}
+                  </div>
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+      `,
+      '620px'
+    );
+    document.querySelectorAll<HTMLInputElement>('[data-modal-logo-toggle]').forEach((chk) => {
+      chk.addEventListener('change', () => {
+        const slot = chk.dataset.modalLogoToggle as 'right' | 'center' | 'left';
+        sheetConfig.logos[slot].enabled = chk.checked;
+        renderAnnualSheetWorkspace(container, onAfterPrint);
+      });
     });
-  });
+    document.querySelectorAll<HTMLInputElement>('[data-modal-logo-upload]').forEach((inp) => {
+      inp.addEventListener('change', () => {
+        const slot = inp.dataset.modalLogoUpload as 'right' | 'center' | 'left';
+        const file = inp.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (typeof reader.result === 'string') {
+            sheetConfig.logos[slot].customDataUrl = reader.result;
+            sheetConfig.logos[slot].enabled = true;
+            closeModal();
+            renderAnnualSheetWorkspace(container, onAfterPrint);
+            showToast('تم تحديث الشعار في الترويسة بنجاح');
+          }
+        };
+        reader.readAsDataURL(file);
+      });
+    });
+    document.querySelectorAll<HTMLButtonElement>('[data-modal-logo-reset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const slot = btn.dataset.modalLogoReset as 'right' | 'center' | 'left';
+        sheetConfig.logos[slot].customDataUrl = null;
+        sheetConfig.logos[slot].enabled = true;
+        closeModal();
+        renderAnnualSheetWorkspace(container, onAfterPrint);
+      });
+    });
+  };
 
-  container.querySelectorAll<HTMLInputElement>('[data-sub-include]').forEach((chk) => {
-    chk.addEventListener('change', () => {
-      const key = chk.dataset.subInclude!;
-      subjectIncludeOverrides[key] = chk.checked;
-      renderAnnualSheetWorkspace(container, onAfterPrint);
+  const openSubjectsModal = () => {
+    moreMenu?.classList.remove('open');
+    openModal(
+      `المواد الداخلة في المجموع الكلي (${rendered.maxTotal} من ${subjects.length * 100})`,
+      `
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <p class="meta-line" style="margin:0;">ألغِ تحديد أي مادة لاستثنائها من المجموع الكلي والنسبة المئوية تلقائياً.</p>
+          <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap:8px;">
+            ${subjects
+              .map(
+                (sub) => `
+              <label style="display:flex; align-items:center; gap:8px; padding:8px 10px; border:1px solid ${sub.includeInTotal ? 'var(--border-hairline)' : 'rgba(217,119,6,0.45)'}; background:${sub.includeInTotal ? 'var(--surface-subtle)' : 'var(--warning-soft)'}; border-radius:8px; font-size:var(--text-sm); font-weight:700; cursor:pointer;">
+                <input type="checkbox" data-modal-sub-include="${escapeHtml(sub.key)}" ${sub.includeInTotal ? 'checked' : ''} />
+                <span>${escapeHtml(sub.name)}${sub.includeInTotal ? '' : ' (مستثناة)'}</span>
+              </label>
+            `
+              )
+              .join('')}
+          </div>
+          <div style="display:flex; justify-content:flex-end;">
+            <button type="button" class="btn btn-primary" id="ys-subs-done">تم</button>
+          </div>
+        </div>
+      `,
+      '640px'
+    );
+    document.querySelectorAll<HTMLInputElement>('[data-modal-sub-include]').forEach((chk) => {
+      chk.addEventListener('change', () => {
+        subjectIncludeOverrides[chk.dataset.modalSubInclude!] = chk.checked;
+        renderAnnualSheetWorkspace(container, onAfterPrint);
+      });
     });
-  });
+    document.getElementById('ys-subs-done')?.addEventListener('click', closeModal);
+  };
+
+  document.getElementById('ys-logos-modal-btn')?.addEventListener('click', openLogosModal);
+  document.getElementById('ys-logos-modal-btn-inline')?.addEventListener('click', openLogosModal);
+  document.getElementById('ys-subjects-modal-btn')?.addEventListener('click', openSubjectsModal);
+  document.getElementById('ys-subjects-modal-btn-inline')?.addEventListener('click', openSubjectsModal);
 
   document.getElementById('ys-edit-meta-btn')?.addEventListener('click', () => {
+    moreMenu?.classList.remove('open');
     openEditAnnualMetaModal(() => renderAnnualSheetWorkspace(container, onAfterPrint));
   });
 

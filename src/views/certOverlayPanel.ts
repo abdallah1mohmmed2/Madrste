@@ -122,9 +122,12 @@ let selectedFieldKey: string = 'fullName';
 let previewZoom: 'fit' | 'actual' = 'fit';
 let bgOpacity = 0.88;
 let showGridGuide = true;
+let settingsOpen = false;
 let customBgImages: { inner?: string; cover?: string } = {};
 
 let activeDragCleanup: (() => void) | null = null;
+let activeKeyCleanup: (() => void) | null = null;
+let activeMenuCleanup: (() => void) | null = null;
 let activePrintCleanup: (() => void) | null = null;
 let activePrintFallbackTimer: number | null = null;
 let activeAfterPrintCallbackTimer: number | null = null;
@@ -134,6 +137,20 @@ function disposeCertDrag() {
   if (activeDragCleanup) {
     activeDragCleanup();
     activeDragCleanup = null;
+  }
+}
+
+function disposeCertMenu() {
+  if (activeMenuCleanup) {
+    activeMenuCleanup();
+    activeMenuCleanup = null;
+  }
+}
+
+function disposeCertKey() {
+  if (activeKeyCleanup) {
+    activeKeyCleanup();
+    activeKeyCleanup = null;
   }
 }
 
@@ -154,6 +171,8 @@ function disposeCertPrint() {
 
 function disposeCertOverlayResources() {
   disposeCertDrag();
+  disposeCertKey();
+  disposeCertMenu();
   disposeCertPrint();
   const staleStyle = document.getElementById('ys-cert-overlay-style');
   if (staleStyle) staleStyle.remove();
@@ -181,7 +200,7 @@ function getActiveStudents(): CertStudentInput[] {
     return createMockCertificateStudents();
   }
   const s = store.state;
-  const live = buildLiveCertificateStudentsFromStore({
+  return buildLiveCertificateStudentsFromStore({
     students: s.students,
     classes: s.classes,
     schoolName: s.letterhead.school || '',
@@ -194,7 +213,6 @@ function getActiveStudents(): CertStudentInput[] {
     gradebookRows: s.gradebookRows,
     includeAllActive: dataSource === 'live_all',
   });
-  return live;
 }
 
 function ensureOverlayPrintStyles() {
@@ -206,55 +224,108 @@ function ensureOverlayPrintStyles() {
   }
   const coreCss = buildCertOverlayPrintStyles({ includePrintRules: false });
   const appWrapperCss = `
-    .cert-workspace-grid {
-      display: grid;
-      grid-template-columns: minmax(290px, 360px) minmax(0, 1fr);
-      gap: 16px;
-      align-items: start;
-    }
-    @media (max-width: 1080px) {
-      .cert-workspace-grid {
-        grid-template-columns: 1fr;
-      }
-    }
-    .cert-stage-outer {
-      background: #e2e8f0;
-      border: 1px solid var(--border-hairline);
-      border-radius: 10px;
-      padding: 16px;
-      overflow: auto;
-      display: flex;
-      justify-content: center;
-      align-items: flex-start;
-      max-height: 82vh;
-    }
-    .cert-stage-zoom-fit {
-      zoom: 0.78;
-    }
-    .cert-stage-zoom-actual {
-      zoom: 1;
-    }
     .cert-paper-shadow {
       box-shadow: 0 12px 32px rgba(15, 23, 42, 0.22);
       border: 1px solid #94a3b8;
+    }
+    .co-summary-modal-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 8px;
+    }
+    .co-summary-kpi {
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
+      background: var(--surface-subtle);
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
     }
   `;
   styleEl.textContent = `${coreCss}\n${appWrapperCss}`;
 }
 
 function applyCertPreviewScale(container: HTMLElement) {
-  const stage = container.querySelector<HTMLElement>('.cert-stage-outer');
+  const stage = container.querySelector<HTMLElement>('#co-stage-canvas');
+  const scaleBox = container.querySelector<HTMLElement>('#co-scale-stage');
   const wrap = document.getElementById('co-interactive-wrap');
-  if (!stage || !wrap) return;
-  if (previewZoom === 'actual') {
-    (wrap.style as CSSStyleDeclaration & { zoom?: string }).zoom = '1';
-    return;
+  if (!stage || !scaleBox || !wrap) return;
+  const naturalW = (210 / 25.4) * 96;
+  const naturalH = (297 / 25.4) * 96;
+  let scale = 1;
+  if (previewZoom === 'fit') {
+    const availW = Math.max(260, stage.clientWidth - 40);
+    scale = Math.max(0.32, Math.min(0.95, availW / naturalW));
   }
-  (wrap.style as CSSStyleDeclaration & { zoom?: string }).zoom = '1';
-  const availW = Math.max(260, stage.clientWidth - 36);
-  const naturalW = wrap.scrollWidth || 794;
-  const ratio = Math.max(0.32, Math.min(1, availW / naturalW));
-  (wrap.style as CSSStyleDeclaration & { zoom?: string }).zoom = ratio.toFixed(3);
+  scaleBox.style.width = `${Math.round(naturalW * scale)}px`;
+  scaleBox.style.height = `${Math.round(naturalH * scale)}px`;
+  wrap.style.width = `${Math.round(naturalW)}px`;
+  wrap.style.height = `${Math.round(naturalH)}px`;
+  wrap.style.transform = `scale(${scale.toFixed(4)})`;
+}
+
+function openStudentEvalSummaryModal(
+  student: CertStudentInput,
+  evaluated: ReturnType<typeof evaluateCertificateStudent>
+) {
+  const rowsHtml = evaluated.rows
+    .map(
+      (r) => `
+      <tr>
+        <td><strong>${escapeHtml(r.name)}${r.excluded ? ' (*)' : ''}</strong></td>
+        <td class="tabular-nums">${escapeHtml(r.f1_t50)}</td>
+        <td class="tabular-nums">${escapeHtml(r.f2_t50)}</td>
+        <td class="tabular-nums"><strong>${escapeHtml(r.grand_100)}</strong></td>
+        <td>${escapeHtml(r.excluded ? 'مستثنى من المجموع' : r.isAbsent ? 'غائب' : r.numericGrand >= 50 ? 'ناجح' : 'راسب')}</td>
+      </tr>
+    `
+    )
+    .join('');
+
+  openModal(
+    `ملخص احتساب الشهادة — ${escapeHtml(student.fullName)}`,
+    `
+      <div style="display:flex; flex-direction:column; gap:12px;">
+        <div class="co-summary-modal-grid">
+          <div class="co-summary-kpi">
+            <span class="meta-line">المجموع (دون السلوك *)</span>
+            <strong class="tabular-nums">${evaluated.totalNumeric} / ${evaluated.maxTotal}</strong>
+          </div>
+          <div class="co-summary-kpi">
+            <span class="meta-line">النسبة المئوية</span>
+            <strong class="tabular-nums">${escapeHtml(evaluated.percentageStr)}</strong>
+          </div>
+          <div class="co-summary-kpi">
+            <span class="meta-line">النتيجة والتقدير</span>
+            <strong class="${evaluated.resultWord === 'ناجح' ? 'status-success' : 'status-danger'}">${escapeHtml(evaluated.resultWord)} · ${escapeHtml(evaluated.gradeWord)}</strong>
+          </div>
+        </div>
+        <div class="notice-banner notice-info" style="padding:8px 12px;">
+          <div><strong>التفقيط العربي:</strong> ${escapeHtml(evaluated.totalWords)}</div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>المادة</th>
+                <th>الفصل الأول (50)</th>
+                <th>الفصل الثاني (50)</th>
+                <th>المجموع (100)</th>
+                <th>الحالة</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+        <div style="display:flex; justify-content:flex-end;">
+          <button type="button" class="btn btn-primary" id="co-summary-close">إغلاق</button>
+        </div>
+      </div>
+    `,
+    '680px'
+  );
+  document.getElementById('co-summary-close')?.addEventListener('click', closeModal);
 }
 
 export function renderCertOverlayWorkspace(
@@ -262,6 +333,8 @@ export function renderCertOverlayWorkspace(
   onAfterPrint?: (summary: string) => void
 ) {
   disposeCertDrag();
+  disposeCertKey();
+  disposeCertMenu();
   if (!unregisterCertCleanup) {
     unregisterCertCleanup = registerViewCleanup(disposeCertOverlayResources);
   }
@@ -274,7 +347,6 @@ export function renderCertOverlayWorkspace(
   const currentStudent = students[selectedStudentIdx];
   const evaluated = evaluateCertificateStudent(currentStudent, coords.gradeTable.subjects);
 
-  // Ensure selectedFieldKey belongs to current face
   const activeSingleFields = activeFace === 'cover' ? coords.coverFields : coords.innerFields;
   const isGradeColSelected = activeFace === 'inner' && selectedFieldKey.startsWith('col:');
   if (
@@ -303,254 +375,269 @@ export function renderCertOverlayWorkspace(
     selectedFieldKey,
   });
 
+  const selectableFieldsList = [
+    ...activeSingleFields.map((f) => ({ key: f.key, label: f.label })),
+    ...(activeFace === 'inner'
+      ? coords.gradeTable.columns.map((c) => ({
+          key: `col:${c.key}`,
+          label: `عمود: ${c.label}`,
+        }))
+      : []),
+  ];
+
   const fieldInspectorHtml = selectedSingleField
     ? `
-      <div style="display:flex; flex-direction:column; gap:8px; padding:10px; border:1px solid var(--border-hairline); border-radius:8px; background:var(--surface-subtle);">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <strong style="font-size:0.84rem; color:var(--accent);">${escapeHtml(selectedSingleField.label)}</strong>
-          <span class="meta-line">حقل مفرد (${escapeHtml(selectedSingleField.key)})</span>
-        </div>
-        <div class="form-grid" style="grid-template-columns: repeat(2, minmax(0, 1fr)); gap:8px;">
-          <div class="form-field">
-            <label for="co-fld-top">الموضع الرأسي Top (mm)</label>
-            <input id="co-fld-top" type="number" step="0.2" class="ctrl tabular-nums" value="${selectedSingleField.top}" />
-          </div>
-          <div class="form-field">
-            <label for="co-fld-left">الموضع الأفقي Left (mm)</label>
-            <input id="co-fld-left" type="number" step="0.2" class="ctrl tabular-nums" value="${selectedSingleField.left}" />
-          </div>
-          <div class="form-field">
-            <label for="co-fld-width">العرض Width (mm)</label>
-            <input id="co-fld-width" type="number" step="0.5" min="5" class="ctrl tabular-nums" value="${selectedSingleField.width}" />
-          </div>
-          <div class="form-field">
-            <label for="co-fld-size">حجم الخط (pt)</label>
-            <input id="co-fld-size" type="number" step="0.5" min="6" max="22" class="ctrl tabular-nums" value="${selectedSingleField.fontSize}" />
-          </div>
+      <div class="ot-metrics-3">
+        <div class="form-field">
+          <label for="co-fld-top">Top (mm)</label>
+          <input id="co-fld-top" type="number" step="0.2" class="ctrl tabular-nums" value="${selectedSingleField.top}" />
         </div>
         <div class="form-field">
-          <label for="co-fld-align">المحاذاة داخل الصندوق</label>
+          <label for="co-fld-left">Left (mm)</label>
+          <input id="co-fld-left" type="number" step="0.2" class="ctrl tabular-nums" value="${selectedSingleField.left}" />
+        </div>
+        <div class="form-field">
+          <label for="co-fld-size">الخط (pt)</label>
+          <input id="co-fld-size" type="number" step="0.5" min="6" max="22" class="ctrl tabular-nums" value="${selectedSingleField.fontSize}" />
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="form-field">
+          <label for="co-fld-width">العرض (mm)</label>
+          <input id="co-fld-width" type="number" step="0.5" min="5" class="ctrl tabular-nums" value="${selectedSingleField.width}" />
+        </div>
+        <div class="form-field">
+          <label for="co-fld-align">المحاذاة</label>
           <select id="co-fld-align" class="ctrl">
-            <option value="right" ${selectedSingleField.align === 'right' ? 'selected' : ''}>يمين (Right)</option>
-            <option value="center" ${selectedSingleField.align === 'center' ? 'selected' : ''}>توسيط (Center)</option>
-            <option value="left" ${selectedSingleField.align === 'left' ? 'selected' : ''}>يسار (Left)</option>
+            <option value="right" ${selectedSingleField.align === 'right' ? 'selected' : ''}>يمين</option>
+            <option value="center" ${selectedSingleField.align === 'center' ? 'selected' : ''}>توسيط</option>
+            <option value="left" ${selectedSingleField.align === 'left' ? 'selected' : ''}>يسار</option>
           </select>
         </div>
       </div>
     `
     : selectedGradeCol
       ? `
-      <div style="display:flex; flex-direction:column; gap:8px; padding:10px; border:1px solid var(--border-hairline); border-radius:8px; background:var(--surface-subtle);">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <strong style="font-size:0.84rem; color:var(--accent);">عمود الدرجات: ${escapeHtml(selectedGradeCol.label)}</strong>
-          <span class="meta-line">8 صفوف مواد</span>
-        </div>
-        <div class="form-grid" style="grid-template-columns: repeat(2, minmax(0, 1fr)); gap:8px;">
-          <div class="form-field">
-            <label for="co-col-left">إزاحة العمود Left (mm)</label>
-            <input id="co-col-left" type="number" step="0.2" class="ctrl tabular-nums" value="${selectedGradeCol.left}" />
-          </div>
-          <div class="form-field">
-            <label for="co-col-width">عرض العمود Width (mm)</label>
-            <input id="co-col-width" type="number" step="0.5" min="6" class="ctrl tabular-nums" value="${selectedGradeCol.width}" />
-          </div>
-          <div class="form-field">
-            <label for="co-tbl-basetop">بداية الصف الأول Top (mm)</label>
-            <input id="co-tbl-basetop" type="number" step="0.2" class="ctrl tabular-nums" value="${coords.gradeTable.baseTop}" />
-          </div>
-          <div class="form-field">
-            <label for="co-tbl-rowh">ارتفاع الصف Row (mm)</label>
-            <input id="co-tbl-rowh" type="number" step="0.05" min="4" max="12" class="ctrl tabular-nums" value="${coords.gradeTable.rowHeight}" />
-          </div>
+      <div class="ot-metrics-3">
+        <div class="form-field">
+          <label for="co-col-left">Left (mm)</label>
+          <input id="co-col-left" type="number" step="0.2" class="ctrl tabular-nums" value="${selectedGradeCol.left}" />
         </div>
         <div class="form-field">
-          <label for="co-tbl-fsize">حجم خط الدرجات (pt)</label>
+          <label for="co-tbl-basetop">أول صف (mm)</label>
+          <input id="co-tbl-basetop" type="number" step="0.2" class="ctrl tabular-nums" value="${coords.gradeTable.baseTop}" />
+        </div>
+        <div class="form-field">
+          <label for="co-tbl-fsize">الخط (pt)</label>
           <input id="co-tbl-fsize" type="number" step="0.5" min="6" max="18" class="ctrl tabular-nums" value="${coords.gradeTable.fontSize}" />
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="form-field">
+          <label for="co-col-width">العرض (mm)</label>
+          <input id="co-col-width" type="number" step="0.5" min="6" class="ctrl tabular-nums" value="${selectedGradeCol.width}" />
+        </div>
+        <div class="form-field">
+          <label for="co-tbl-rowh">ارتفاع الصف (mm)</label>
+          <input id="co-tbl-rowh" type="number" step="0.05" min="4" max="12" class="ctrl tabular-nums" value="${coords.gradeTable.rowHeight}" />
         </div>
       </div>
     `
       : '';
 
-  const selectableFieldsList = [
-    ...activeSingleFields.map((f) => ({ key: f.key, label: f.label })),
-    ...(activeFace === 'inner'
-      ? coords.gradeTable.columns.map((c) => ({
-          key: `col:${c.key}`,
-          label: `جدول الدرجات: ${c.label}`,
-        }))
-      : []),
-  ];
-
   container.innerHTML = `
-    <!-- Top Header & Actions Bar -->
-    <section class="surface-card ys-no-print cert-screen-only">
-      <div class="section-head">
-        <div>
-          <h2 class="section-title">الطباعة بالإحداثيات المطلقة على الورق الرسمي — شهادة التعليم الأساسي (الصفوف 1 - 8)</h2>
-          <div class="meta-line">
-            <span>A4 عمودي (210 × 297 مم)</span>
-            <span class="meta-sep">·</span>
-            <span>دقة مليمترية (mm)</span>
-            <span class="meta-sep">·</span>
-            <span>السلوك (*) مستثنى من المجموع (من 700) والنسبة تلقائياً</span>
-          </div>
-        </div>
-        <div class="toolbar-group" style="flex-wrap:wrap;">
-          <button type="button" class="btn btn-sm" id="co-json-btn">ملف الإحداثيات JSON</button>
-          <button type="button" class="btn btn-sm" id="co-download-html-btn">تنزيل HTML للطباعة</button>
-          <button type="button" class="btn btn-sm" id="co-download-pdf-btn">تحميل PDF (100%)</button>
-          <button type="button" class="btn btn-sm btn-warning" id="co-print-test-btn">طباعة صفحة اختبار</button>
-          <button type="button" class="btn btn-sm btn-success" id="co-print-single-btn">${icon('print', 15)}<span>طباعة هذا الطالب (100%)</span></button>
-          <button type="button" class="btn btn-sm btn-primary" id="co-print-batch-btn">${icon('print', 15)}<span>طباعة جماعية (${students.length} طلاب)</span></button>
-        </div>
-      </div>
-
-      <!-- Face Switcher & Dataset Toolbar -->
-      <div class="toolbar" style="margin-top: 8px; gap: 12px; flex-wrap: wrap;">
-        <div class="segmented" role="tablist" aria-label="اختيار وجه الشهادة">
-          <button type="button" class="seg-btn ${activeFace === 'inner' ? 'active' : ''}" data-co-face="inner">
-            الوجه الداخلي (الدرجات والتفاصيل - ص 1)
-          </button>
-          <button type="button" class="seg-btn ${activeFace === 'cover' ? 'active' : ''}" data-co-face="cover">
-            الغلاف الخارجي (3 حقول - ص 2)
-          </button>
-        </div>
-
-        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-          <label for="co-datasource" style="font-size:0.78rem; font-weight:700;">مصدر البيانات:</label>
-          <select id="co-datasource" class="ctrl" style="width:auto; min-width:210px;">
-            <option value="live_all" ${dataSource === 'live_all' ? 'selected' : ''}>جميع طلاب النظام المقيدين (${store.state.students.filter((st) => st.status !== 'منقول' && st.status !== 'مستبعد').length})</option>
-            <option value="live_basic" ${dataSource === 'live_basic' ? 'selected' : ''}>طلاب الصفوف (1 - 8) من النظام</option>
-            <option value="mock" ${dataSource === 'mock' ? 'selected' : ''}>بيانات تجريبية للمعايرة (طالبان)</option>
-          </select>
-
-          <label for="co-student-select" style="font-size:0.78rem; font-weight:700;">معاينة الطالب:</label>
-          <select id="co-student-select" class="ctrl" style="width:auto; min-width:210px;">
-            ${students
-              .map(
-                (st, idx) =>
-                  `<option value="${idx}" ${idx === selectedStudentIdx ? 'selected' : ''}>${escapeHtml(st.fullName)} (${escapeHtml(st.grade)})</option>`
-              )
-              .join('')}
-          </select>
-        </div>
-      </div>
-
-      <!-- Live Calculation Summary Banner (verifies 700 max & Behavior (*) exclusion + Arabic Tafqeet) -->
-      <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; margin-top:10px; padding:10px 14px; border-radius:8px; background:var(--surface-subtle); border:1px solid var(--border-hairline); font-size:var(--text-sm);">
-        <div><strong>التلميذ:</strong> ${escapeHtml(currentStudent.fullName)} · <span>${escapeHtml(currentStudent.grade)} (${escapeHtml(currentStudent.section)})</span></div>
-        <div><strong>المجموع (دون السلوك *):</strong> <span style="font-variant-numeric:tabular-nums; font-weight:700;">${evaluated.totalNumeric} / ${evaluated.maxTotal}</span> — <span style="color:var(--accent); font-weight:700;">${escapeHtml(evaluated.totalWords)}</span></div>
-        <div><strong>النتيجة:</strong> <span class="${evaluated.resultWord === 'ناجح' ? 'status-success' : 'status-danger'}" style="font-weight:800;">${escapeHtml(evaluated.resultWord)}</span> · <strong>النسبة:</strong> <span style="font-variant-numeric:tabular-nums;">${escapeHtml(evaluated.percentageStr)}</span> (${escapeHtml(evaluated.gradeWord)})</div>
-      </div>
-    </section>
-
-    <!-- Main Workspace: Side Calibration Tool + A4 Certificate Overlay Canvas -->
-    <div class="cert-workspace-grid cert-screen-only">
-      <!-- Calibration Panel -->
-      <aside class="surface-card ys-no-print" style="display:flex; flex-direction:column; gap:14px;">
-        <div style="display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; align-items:center;">
-          <h3 class="section-title" style="margin:0;">أداة معايرة الطابعة والإحداثيات</h3>
-          <button type="button" class="btn btn-sm" id="co-reset-defaults-btn">استعادة الافتراضي</button>
-        </div>
-
-        <!-- Printer Profile Management -->
-        <div style="display:flex; flex-direction:column; gap:6px;">
-          <label for="co-printer-profile" style="font-size:0.78rem; font-weight:700;">ملف معايرة الطابعة (محفوظ محلياً)</label>
-          <div style="display:flex; gap:6px;">
-            <select id="co-printer-profile" class="ctrl" style="flex:1;">
-              ${calibState.profiles
-                .map(
-                  (p) =>
-                    `<option value="${escapeHtml(p.id)}" ${p.id === profile.id ? 'selected' : ''}>${escapeHtml(p.name)}</option>`
-                )
-                .join('')}
-            </select>
-            <button type="button" class="btn btn-sm" id="co-add-profile-btn" title="إضافة ملف طابعة جديد">+ طابعة</button>
-          </div>
-        </div>
-
-        <!-- Global Page Offset X/Y -->
-        <div style="padding:10px; border:1px solid var(--border-hairline); border-radius:8px; background:var(--surface-subtle);">
-          <div style="font-size:0.8rem; font-weight:800; margin-bottom:8px;">الإزاحة العامة للصفحة (Global Offset · خطوة 0.5 مم)</div>
-          <div style="display:flex; flex-direction:column; gap:8px;">
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
-              <label for="co-offset-x" style="font-size:0.76rem; font-weight:700;">إزاحة أفقية X (mm)</label>
-              <div style="display:flex; align-items:center; gap:4px;">
-                <button type="button" class="btn btn-sm" data-offset-step="x:-0.5">-0.5</button>
-                <input id="co-offset-x" type="number" step="0.5" class="ctrl tabular-nums" style="width:74px; text-align:center;" value="${coords.globalOffset.x}" />
-                <button type="button" class="btn btn-sm" data-offset-step="x:0.5">+0.5</button>
-              </div>
+    <div class="ot-studio cert-screen-only">
+      <section class="surface-card ot-deck-card">
+        <!-- Compact Command Bar -->
+        <div class="ot-command-bar ys-no-print">
+          <div class="ot-command-title">
+            <h2 class="section-title">الطباعة بالإحداثيات المطلقة — شهادة التعليم الأساسي (1 - 8)</h2>
+            <div class="meta-line">
+              <span>${activeFace === 'inner' ? 'الوجه الداخلي (الدرجات)' : 'الغلاف الخارجي'}</span>
+              <span class="meta-sep">·</span>
+              <span>${escapeHtml(profile.name)}</span>
+              <span class="meta-sep">·</span>
+              <span class="tabular-nums">${escapeHtml(currentStudent.fullName)}: ${evaluated.totalNumeric}/${evaluated.maxTotal} (${escapeHtml(evaluated.percentageStr)})</span>
+              <span class="meta-sep">·</span>
+              <span class="${evaluated.resultWord === 'ناجح' ? 'status-text status-success' : 'status-text status-danger'}">${escapeHtml(evaluated.resultWord)}</span>
             </div>
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
-              <label for="co-offset-y" style="font-size:0.76rem; font-weight:700;">إزاحة رأسية Y (mm)</label>
-              <div style="display:flex; align-items:center; gap:4px;">
-                <button type="button" class="btn btn-sm" data-offset-step="y:-0.5">-0.5</button>
-                <input id="co-offset-y" type="number" step="0.5" class="ctrl tabular-nums" style="width:74px; text-align:center;" value="${coords.globalOffset.y}" />
-                <button type="button" class="btn btn-sm" data-offset-step="y:0.5">+0.5</button>
+          </div>
+
+          <div class="ot-command-actions">
+            <button type="button" class="btn btn-sm" id="co-toggle-settings" aria-expanded="${settingsOpen}">
+              <span>${settingsOpen ? 'إخفاء المعايرة' : 'إعدادات المعايرة'}</span>
+            </button>
+            <button type="button" class="btn btn-sm" id="co-summary-btn">ملخص الدرجات</button>
+            <button type="button" class="btn btn-sm btn-success" id="co-print-single-btn">
+              ${icon('print', 14)}
+              <span>طباعة الطالب</span>
+            </button>
+            <button type="button" class="btn btn-sm btn-primary" id="co-print-batch-btn">
+              ${icon('print', 14)}
+              <span>طباعة الكل (${students.length})</span>
+            </button>
+            <div class="stu-more-wrap">
+              <button type="button" class="btn btn-sm" id="co-more-btn" aria-haspopup="true" aria-expanded="false">
+                <span>المزيد</span>
+                ${icon('chevronDown', 13)}
+              </button>
+              <div class="stu-more-menu" id="co-more-menu" role="menu">
+                <button type="button" class="stu-more-item" id="co-print-test-btn" role="menuitem">${icon('print', 14)}<span>طباعة صفحة اختبار</span></button>
+                <button type="button" class="stu-more-item" id="co-download-pdf-btn" role="menuitem">${icon('import', 14)}<span>تحميل PDF (100%)</span></button>
+                <button type="button" class="stu-more-item" id="co-download-html-btn" role="menuitem">${icon('reports', 14)}<span>تنزيل HTML للطباعة</span></button>
+                <button type="button" class="stu-more-item" id="co-json-btn" role="menuitem">${icon('control', 14)}<span>إحداثيات المعايرة JSON</span></button>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- Select Any Field / Drag Info -->
-        <div class="form-field">
-          <label for="co-field-picker">اختيار حقل للتعديل (أو اسحبه مباشرة على الورقة)</label>
-          <select id="co-field-picker" class="ctrl">
-            ${selectableFieldsList
-              .map(
-                (item) =>
-                  `<option value="${escapeHtml(item.key)}" ${item.key === selectedFieldKey ? 'selected' : ''}>${escapeHtml(item.label)}</option>`
-              )
-              .join('')}
-          </select>
+        <!-- Collapsible 3-Column Calibration Drawer (Zero Nested Cards) -->
+        <div class="ot-settings-drawer ys-no-print ${settingsOpen ? '' : 'collapsed'}" id="co-settings-drawer">
+          <!-- Column 1: Face, Data & Printer Profile -->
+          <div class="ot-settings-col">
+            <div class="ot-col-head">
+              <span class="ot-col-title">الوجه والبيانات والطابعة</span>
+              <button type="button" class="btn btn-sm" id="co-reset-defaults-btn">استعادة الافتراضي</button>
+            </div>
+
+            <div class="segmented" role="tablist" aria-label="اختيار وجه الشهادة">
+              <button type="button" class="seg-btn ${activeFace === 'inner' ? 'active' : ''}" data-co-face="inner">الوجه الداخلي</button>
+              <button type="button" class="seg-btn ${activeFace === 'cover' ? 'active' : ''}" data-co-face="cover">الغلاف (3 حقول)</button>
+            </div>
+
+            <div class="form-field">
+              <label for="co-datasource">مصدر البيانات</label>
+              <select id="co-datasource" class="ctrl">
+                <option value="live_all" ${dataSource === 'live_all' ? 'selected' : ''}>جميع الطلاب المقيدين (${store.state.students.filter((st) => st.status !== 'منقول' && st.status !== 'مستبعد').length})</option>
+                <option value="live_basic" ${dataSource === 'live_basic' ? 'selected' : ''}>طلاب الصفوف (1 - 8)</option>
+                <option value="mock" ${dataSource === 'mock' ? 'selected' : ''}>بيانات تجريبية للمعايرة (2)</option>
+              </select>
+            </div>
+
+            <div class="form-field">
+              <label for="co-student-select">معاينة الطالب</label>
+              <select id="co-student-select" class="ctrl">
+                ${students
+                  .map(
+                    (st, idx) =>
+                      `<option value="${idx}" ${idx === selectedStudentIdx ? 'selected' : ''}>${escapeHtml(st.fullName)} (${escapeHtml(st.grade)})</option>`
+                  )
+                  .join('')}
+              </select>
+            </div>
+
+            <div class="form-field">
+              <label for="co-printer-profile">ملف معايرة الطابعة</label>
+              <div style="display:flex; gap:6px;">
+                <select id="co-printer-profile" class="ctrl" style="flex:1;">
+                  ${calibState.profiles
+                    .map(
+                      (p) =>
+                        `<option value="${escapeHtml(p.id)}" ${p.id === profile.id ? 'selected' : ''}>${escapeHtml(p.name)}</option>`
+                    )
+                    .join('')}
+                </select>
+                <button type="button" class="btn btn-sm" id="co-add-profile-btn">+ طابعة</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Column 2: Selected Field Coordinate Editor -->
+          <div class="ot-settings-col">
+            <div class="ot-col-head">
+              <span class="ot-col-title">إحداثيات الحقل المحدد (مم)</span>
+              <span class="meta-line">سحب مباشر / أسهم</span>
+            </div>
+
+            <div class="form-field">
+              <label for="co-field-picker">الحقل أو عمود الدرجات</label>
+              <select id="co-field-picker" class="ctrl">
+                ${selectableFieldsList
+                  .map(
+                    (item) =>
+                      `<option value="${escapeHtml(item.key)}" ${item.key === selectedFieldKey ? 'selected' : ''}>${escapeHtml(item.label)}</option>`
+                  )
+                  .join('')}
+              </select>
+            </div>
+
+            ${fieldInspectorHtml}
+
+            <div class="ac-nudge-row" aria-label="تحريك دقيق بالمليمتر">
+              <button type="button" class="btn btn-sm" data-co-nudge="0,-0.2" title="أعلى 0.2 مم">↑</button>
+              <button type="button" class="btn btn-sm" data-co-nudge="0,0.2" title="أسفل 0.2 مم">↓</button>
+              <button type="button" class="btn btn-sm" data-co-nudge="0.2,0" title="يمين 0.2 مم">→</button>
+              <button type="button" class="btn btn-sm" data-co-nudge="-0.2,0" title="يسار 0.2 مم">←</button>
+              <span class="meta-line">خطوة 0.2 مم (Shift + سهم = 1 مم)</span>
+            </div>
+          </div>
+
+          <!-- Column 3: Global Offset & Background Guide -->
+          <div class="ot-settings-col">
+            <div class="ot-col-head">
+              <span class="ot-col-title">الإزاحة العامة وخلفية القياس</span>
+              <span class="meta-line">A4 عمودي</span>
+            </div>
+
+            <div class="form-grid">
+              <div class="form-field">
+                <label for="co-offset-x">إزاحة أفقية X (mm)</label>
+                <div style="display:flex; gap:4px;">
+                  <button type="button" class="btn btn-sm" data-offset-step="x:-0.5">-</button>
+                  <input id="co-offset-x" type="number" step="0.5" class="ctrl tabular-nums" style="text-align:center;" value="${coords.globalOffset.x}" />
+                  <button type="button" class="btn btn-sm" data-offset-step="x:0.5">+</button>
+                </div>
+              </div>
+              <div class="form-field">
+                <label for="co-offset-y">إزاحة رأسية Y (mm)</label>
+                <div style="display:flex; gap:4px;">
+                  <button type="button" class="btn btn-sm" data-offset-step="y:-0.5">-</button>
+                  <input id="co-offset-y" type="number" step="0.5" class="ctrl tabular-nums" style="text-align:center;" value="${coords.globalOffset.y}" />
+                  <button type="button" class="btn btn-sm" data-offset-step="y:0.5">+</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-field">
+              <label for="co-bg-opacity">شفافية خلفية القياس (${Math.round(bgOpacity * 100)}%)</label>
+              <input id="co-bg-opacity" type="range" min="0" max="1" step="0.05" value="${bgOpacity}" />
+            </div>
+
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+              <label class="ot-toggle-label">
+                <input id="co-grid-toggle" type="checkbox" ${showGridGuide ? 'checked' : ''} />
+                <span>شبكة القياس (10 مم)</span>
+              </label>
+              <div style="display:flex; gap:6px;">
+                <label class="btn btn-sm" style="cursor:pointer;">
+                  رفع قالب مخصص
+                  <input id="co-upload-bg" type="file" accept="image/*" style="display:none;" />
+                </label>
+                ${
+                  customBgImages[activeFace]
+                    ? `<button type="button" class="btn btn-sm" id="co-clear-bg-btn">استعادة</button>`
+                    : ''
+                }
+              </div>
+            </div>
+          </div>
         </div>
 
-        ${fieldInspectorHtml}
-
-        <!-- Background Image & Preview Options -->
-        <div style="padding:10px; border:1px solid var(--border-hairline); border-radius:8px; display:flex; flex-direction:column; gap:8px;">
-          <div style="font-size:0.78rem; font-weight:800;">خلفية المعاينة الإرشادية (تختفي تلقائياً عند الطباعة)</div>
-          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-            <label for="co-bg-opacity" style="font-size:0.74rem;">شفافية الخلفية: ${Math.round(bgOpacity * 100)}%</label>
-            <input id="co-bg-opacity" type="range" min="0" max="1" step="0.05" value="${bgOpacity}" style="width:120px;" />
-          </div>
-          <label style="display:flex; align-items:center; gap:8px; font-size:0.76rem; cursor:pointer;">
-            <input id="co-grid-toggle" type="checkbox" ${showGridGuide ? 'checked' : ''} />
-            إظهار شبكة القياس (10 مم)
-          </label>
-          <div class="form-field">
-            <label for="co-zoom-select">تكبير المعاينة</label>
-            <select id="co-zoom-select" class="ctrl">
-              <option value="fit" ${previewZoom === 'fit' ? 'selected' : ''}>ملاءمة عرض الشاشة</option>
-              <option value="actual" ${previewZoom === 'actual' ? 'selected' : ''}>الحجم الحقيقي 100% (210×297 مم)</option>
-            </select>
-          </div>
-          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:2px;">
-            <label class="btn btn-sm" style="cursor:pointer; flex:1; justify-content:center;">
-              رفع صورة شهادة مخصصة
-              <input id="co-upload-bg" type="file" accept="image/*" style="display:none;" />
-            </label>
-            ${
-              customBgImages[activeFace]
-                ? `<button type="button" class="btn btn-sm" id="co-clear-bg-btn">إعادة الصورة الأصلية</button>`
-                : ''
-            }
+        <!-- Stage Toolbar -->
+        <div class="ot-stage-toolbar ys-no-print" style="flex-wrap:wrap; gap:8px;">
+          <span class="meta-line">
+            <span>انقر على أي حقل واسحبه مباشرة — تُطبع النصوص والأرقام فقط بدقة 100% فوق الورق الرسمي</span>
+          </span>
+          <div class="segmented" role="group" aria-label="تكبير المعاينة">
+            <button type="button" class="seg-btn ${previewZoom === 'fit' ? 'active' : ''}" data-co-zoom="fit">ملاءمة</button>
+            <button type="button" class="seg-btn ${previewZoom === 'actual' ? 'active' : ''}" data-co-zoom="actual">100% حقيقي</button>
           </div>
         </div>
-      </aside>
 
-      <!-- Live 210x297mm Canvas Stage -->
-      <section class="surface-card ys-no-print">
-        <div class="section-head" style="margin-bottom:8px;">
-          <div>
-            <strong style="font-size:0.88rem;">معاينة الإسقاط المليمتري الحية (${activeFace === 'inner' ? 'الوجه الداخلي - الدرجات' : 'الغلاف الخارجي'})</strong>
-            <div class="meta-line">انقر على أي رقم أو اسم لتحديده، أو اسحبه بالفأرة لتصحيح موضعه مباشرة</div>
-          </div>
-          <span class="status-text status-success">تطبع النصوص والأرقام فقط عند الطباعة</span>
-        </div>
-        <div class="cert-stage-outer" data-testid="cert-preview-stage">
-          <div class="${previewZoom === 'actual' ? 'cert-stage-zoom-actual' : 'cert-stage-zoom-fit'} cert-paper-shadow" id="co-interactive-wrap">
-            ${sheetHtml}
+        <!-- Full-Width Preview Canvas -->
+        <div class="ot-stage-canvas" id="co-stage-canvas" data-testid="cert-preview-stage">
+          <div class="ac-scale-stage" id="co-scale-stage">
+            <div class="cert-paper-shadow" id="co-interactive-wrap">${sheetHtml}</div>
           </div>
         </div>
       </section>
@@ -559,7 +646,41 @@ export function renderCertOverlayWorkspace(
 
   window.requestAnimationFrame(() => applyCertPreviewScale(container));
 
-  // Bind Face Switcher
+  // Toggle settings drawer
+  document.getElementById('co-toggle-settings')?.addEventListener('click', () => {
+    settingsOpen = !settingsOpen;
+    renderCertOverlayWorkspace(container, onAfterPrint);
+  });
+
+  // More dropdown menu
+  const moreBtn = document.getElementById('co-more-btn');
+  const moreMenu = document.getElementById('co-more-menu');
+  if (moreBtn && moreMenu) {
+    moreBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const open = moreMenu.classList.toggle('open');
+      moreBtn.setAttribute('aria-expanded', String(open));
+    });
+    const closeMenu = (e: Event) => {
+      if (e instanceof KeyboardEvent && e.key !== 'Escape') return;
+      if (e instanceof MouseEvent && moreMenu.contains(e.target as Node)) return;
+      moreMenu.classList.remove('open');
+      moreBtn.setAttribute('aria-expanded', 'false');
+    };
+    document.addEventListener('click', closeMenu);
+    document.addEventListener('keydown', closeMenu);
+    activeMenuCleanup = () => {
+      document.removeEventListener('click', closeMenu);
+      document.removeEventListener('keydown', closeMenu);
+    };
+  }
+
+  // Student evaluation summary modal
+  document.getElementById('co-summary-btn')?.addEventListener('click', () =>
+    openStudentEvalSummaryModal(currentStudent, evaluated)
+  );
+
+  // Face Switcher
   container.querySelectorAll<HTMLButtonElement>('[data-co-face]').forEach((btn) => {
     btn.addEventListener('click', () => {
       activeFace = btn.dataset.coFace as CertFace;
@@ -567,7 +688,18 @@ export function renderCertOverlayWorkspace(
     });
   });
 
-  // Bind Data Source & Student Picker
+  // Zoom switcher
+  container.querySelectorAll<HTMLButtonElement>('[data-co-zoom]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      previewZoom = btn.dataset.coZoom as 'fit' | 'actual';
+      container.querySelectorAll<HTMLButtonElement>('[data-co-zoom]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.coZoom === previewZoom);
+      });
+      applyCertPreviewScale(container);
+    });
+  });
+
+  // Data Source & Student Picker
   document.getElementById('co-datasource')?.addEventListener('change', (e) => {
     dataSource = (e.target as HTMLSelectElement).value as CertDataSource;
     selectedStudentIdx = 0;
@@ -656,6 +788,44 @@ export function renderCertOverlayWorkspace(
     renderCertOverlayWorkspace(container, onAfterPrint);
   });
 
+  const nudgeSelectedField = (dxMm: number, dyMm: number) => {
+    if (selectedSingleField) {
+      selectedSingleField.left = roundMm(Math.max(0, Math.min(200, selectedSingleField.left + dxMm)));
+      selectedSingleField.top = roundMm(Math.max(0, Math.min(290, selectedSingleField.top + dyMm)));
+    } else if (selectedGradeCol) {
+      selectedGradeCol.left = roundMm(Math.max(0, Math.min(200, selectedGradeCol.left + dxMm)));
+      coords.gradeTable.baseTop = roundMm(Math.max(80, Math.min(240, coords.gradeTable.baseTop + dyMm)));
+    } else {
+      return;
+    }
+    profile.updatedAt = new Date().toISOString();
+    saveCalibrationState(calibState);
+    renderCertOverlayWorkspace(container, onAfterPrint);
+  };
+
+  container.querySelectorAll<HTMLButtonElement>('[data-co-nudge]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const [dx, dy] = (btn.dataset.coNudge || '0,0').split(',').map(Number);
+      nudgeSelectedField(dx, dy);
+    });
+  });
+
+  // Arrow-key nudging
+  const onKeyDown = (e: KeyboardEvent) => {
+    const active = document.activeElement;
+    if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT')) return;
+    if (!container.isConnected || !container.querySelector('#co-interactive-wrap')) return;
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown' && e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const step = e.shiftKey ? 1 : 0.2;
+    nudgeSelectedField(
+      e.key === 'ArrowRight' ? step : e.key === 'ArrowLeft' ? -step : 0,
+      e.key === 'ArrowDown' ? step : e.key === 'ArrowUp' ? -step : 0
+    );
+  };
+  window.addEventListener('keydown', onKeyDown);
+  activeKeyCleanup = () => window.removeEventListener('keydown', onKeyDown);
+
   if (selectedSingleField) {
     const updateSingle = () => {
       selectedSingleField.top = roundMm(
@@ -706,18 +876,16 @@ export function renderCertOverlayWorkspace(
       saveCalibrationState(calibState);
       renderCertOverlayWorkspace(container, onAfterPrint);
     };
-    ['co-col-left', 'co-col-width', 'co-tbl-basetop', 'co-tbl-rowh', 'co-tbl-fsize'].forEach(
-      (id) => {
-        document.getElementById(id)?.addEventListener('change', updateGradeCol);
-      }
-    );
+    ['co-col-left', 'co-col-width', 'co-tbl-basetop', 'co-tbl-rowh', 'co-tbl-fsize'].forEach((id) => {
+      document.getElementById(id)?.addEventListener('change', updateGradeCol);
+    });
   }
 
-  // Interactive Click & Mouse Drag-to-Calibrate directly on A4 sheet
+  // Interactive Pointer Drag-to-Calibrate (accurate with transform: scale)
   const sheetEl = container.querySelector<HTMLElement>('.cert-overlay-sheet');
   if (sheetEl) {
     sheetEl.querySelectorAll<HTMLElement>('.cert-overlay-field').forEach((fldEl) => {
-      fldEl.addEventListener('mousedown', (ev) => {
+      fldEl.addEventListener('pointerdown', (ev) => {
         ev.preventDefault();
         const key = fldEl.dataset.fieldKey || '';
         const kind = fldEl.dataset.fieldKind;
@@ -740,7 +908,7 @@ export function renderCertOverlayWorkspace(
         const origTop = targetSingle ? targetSingle.top : coords.gradeTable.baseTop;
         const origLeft = targetSingle ? targetSingle.left : targetCol ? targetCol.left : 0;
 
-        const onMouseMove = (moveEv: MouseEvent) => {
+        const onPointerMove = (moveEv: PointerEvent) => {
           const dxPx = moveEv.clientX - startClientX;
           const dyPx = moveEv.clientY - startClientY;
           if (Math.abs(dxPx) > 2 || Math.abs(dyPx) > 2) moved = true;
@@ -757,7 +925,6 @@ export function renderCertOverlayWorkspace(
           } else if (targetCol) {
             targetCol.left = roundMm(Math.max(0, Math.min(200, origLeft + dxMm)));
             coords.gradeTable.baseTop = roundMm(Math.max(80, Math.min(240, origTop + dyMm)));
-            // Move all 8 cells of this column visually during drag
             sheetEl
               .querySelectorAll<HTMLElement>(`[data-field-key="col:${targetCol.key}"]`)
               .forEach((cellEl, rIdx) => {
@@ -769,7 +936,7 @@ export function renderCertOverlayWorkspace(
           }
         };
 
-        const onMouseUp = () => {
+        const onPointerUp = () => {
           disposeCertDrag();
           if (moved) {
             profile.updatedAt = new Date().toISOString();
@@ -781,36 +948,30 @@ export function renderCertOverlayWorkspace(
         };
 
         disposeCertDrag();
-        const cleanupDrag = () => {
-          window.removeEventListener('mousemove', onMouseMove);
-          window.removeEventListener('mouseup', onMouseUp);
-          window.removeEventListener('blur', onMouseUp);
+        activeDragCleanup = () => {
+          window.removeEventListener('pointermove', onPointerMove);
+          window.removeEventListener('pointerup', onPointerUp);
+          window.removeEventListener('blur', onPointerUp);
         };
-        activeDragCleanup = cleanupDrag;
-        window.addEventListener('mousemove', onMouseMove);
-        window.addEventListener('mouseup', onMouseUp);
-        window.addEventListener('blur', onMouseUp);
+        window.addEventListener('pointermove', onPointerMove);
+        window.addEventListener('pointerup', onPointerUp);
+        window.addEventListener('blur', onPointerUp);
       });
     });
   }
 
-  // Background opacity, Grid, Zoom, Custom Upload
+  // Background opacity, Grid, Custom Upload
   document.getElementById('co-bg-opacity')?.addEventListener('input', (e) => {
     bgOpacity = Number((e.target as HTMLInputElement).value);
     const bgImg = container.querySelector<HTMLImageElement>('.cert-overlay-bg');
     if (bgImg) bgImg.style.opacity = String(bgOpacity);
     const lbl = container.querySelector<HTMLLabelElement>('label[for="co-bg-opacity"]');
-    if (lbl) lbl.textContent = `شفافية الخلفية: ${Math.round(bgOpacity * 100)}%`;
+    if (lbl) lbl.textContent = `شفافية خلفية القياس (${Math.round(bgOpacity * 100)}%)`;
   });
 
   document.getElementById('co-grid-toggle')?.addEventListener('change', (e) => {
     showGridGuide = (e.target as HTMLInputElement).checked;
     renderCertOverlayWorkspace(container, onAfterPrint);
-  });
-
-  document.getElementById('co-zoom-select')?.addEventListener('change', (e) => {
-    previewZoom = (e.target as HTMLSelectElement).value as 'fit' | 'actual';
-    applyCertPreviewScale(container);
   });
 
   document.getElementById('co-upload-bg')?.addEventListener('change', async (e) => {
@@ -847,6 +1008,7 @@ export function renderCertOverlayWorkspace(
 
   // View / Export JSON Coordinates
   document.getElementById('co-json-btn')?.addEventListener('click', () => {
+    moreMenu?.classList.remove('open');
     const jsonText = JSON.stringify(profile.coords, null, 2);
     openModal(
       `إحداثيات المعايرة JSON — ${escapeHtml(profile.name)}`,
@@ -862,15 +1024,10 @@ export function renderCertOverlayWorkspace(
       `
     );
     document.getElementById('co-json-download')?.addEventListener('click', () => {
-      const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `cert-coords-${profile.id}.json`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      triggerBlobDownload(
+        `cert-coords-${profile.id}.json`,
+        new Blob([jsonText], { type: 'application/json;charset=utf-8' })
+      );
       showToast('تم تنزيل ملف الإحداثيات JSON');
     });
     document.getElementById('co-json-apply')?.addEventListener('click', () => {
@@ -893,8 +1050,9 @@ export function renderCertOverlayWorkspace(
     });
   });
 
-  // Print Helper (routes through unified printEngine with scoped raw A4 portrait zero-margin CSS)
+  // Print Helper
   const triggerPrint = (mode: 'single' | 'batch' | 'test') => {
+    moreMenu?.classList.remove('open');
     const listToPrint = mode === 'batch' ? students : [currentStudent];
     const bodyHtml =
       mode === 'test'
@@ -941,39 +1099,33 @@ export function renderCertOverlayWorkspace(
   document.getElementById('co-print-batch-btn')?.addEventListener('click', () => triggerPrint('batch'));
   document.getElementById('co-print-test-btn')?.addEventListener('click', () => triggerPrint('test'));
 
-  document.getElementById('co-download-pdf-btn')?.addEventListener('click', async (e) => {
-    const btn = e.currentTarget as HTMLButtonElement;
-    const prev = btn.textContent || 'تحميل PDF (100%)';
-    btn.disabled = true;
-    btn.textContent = 'جاري تجهيز PDF...';
-    try {
-      const bodyHtml = renderCertificateBatchHtml({
-        students: [currentStudent],
-        coords,
-        face: activeFace,
-      });
-      const ok = await downloadPdfDocument(`cert-1-8-${activeFace}.pdf`, {
-        title: `شهادة تقييم التلميذ - ${currentStudent.fullName}`,
-        bodyHtml,
-        paperSize: 'A4',
-        orientation: 'portrait',
-        marginMm: 0,
-        rawMode: true,
-        extraCss: buildCertOverlayPrintStyles({ includePrintRules: true }),
-      });
-      if (ok) {
-        onAfterPrint?.(`تحميل PDF بالإحداثيات (${currentStudent.fullName})`);
-        showToast('تم تنزيل ملف PDF للشهادة بنجاح (بالمقياس الحقيقي 100%)');
-      } else {
-        showToast('تعذر توليد ملف PDF — يمكنك تنزيل نسخة HTML.');
-      }
-    } finally {
-      btn.disabled = false;
-      btn.textContent = prev;
+  document.getElementById('co-download-pdf-btn')?.addEventListener('click', async () => {
+    moreMenu?.classList.remove('open');
+    showToast('جاري تجهيز ملف PDF...');
+    const bodyHtml = renderCertificateBatchHtml({
+      students: [currentStudent],
+      coords,
+      face: activeFace,
+    });
+    const ok = await downloadPdfDocument(`cert-1-8-${activeFace}.pdf`, {
+      title: `شهادة تقييم التلميذ - ${currentStudent.fullName}`,
+      bodyHtml,
+      paperSize: 'A4',
+      orientation: 'portrait',
+      marginMm: 0,
+      rawMode: true,
+      extraCss: buildCertOverlayPrintStyles({ includePrintRules: true }),
+    });
+    if (ok) {
+      onAfterPrint?.(`تحميل PDF بالإحداثيات (${currentStudent.fullName})`);
+      showToast('تم تنزيل ملف PDF للشهادة بنجاح (بالمقياس الحقيقي 100%)');
+    } else {
+      showToast('تعذر توليد ملف PDF — يمكنك تنزيل نسخة HTML.');
     }
   });
 
   document.getElementById('co-download-html-btn')?.addEventListener('click', () => {
+    moreMenu?.classList.remove('open');
     const html = buildStandaloneOverlayHtml({
       students,
       coords,

@@ -18,7 +18,9 @@ export type RouteId =
   | 'curriculumRoadmap'
   | 'subjectBooks'
   | 'studentProfile'
-  | 'staffProfile';
+  | 'staffProfile'
+  | 'parentComms'
+  | 'transport';
 
 export type UserRole = 'principal' | 'supervisor' | 'accountant' | 'teacher';
 export type StudentStatus = 'مستجد' | 'معيد' | 'وافد' | 'منقول' | 'مستبعد' | 'متخرج';
@@ -143,7 +145,21 @@ export interface GradeAuditCommittee {
    ========================================================================== */
 export type ExamPaperType = 'monthly' | 'midterm' | 'final';
 export type ExamPaperStatus = 'draft' | 'submitted' | 'revision_requested' | 'approved';
-export type ExamQuestionType = 'mcq' | 'true_false' | 'essay';
+export type ExamQuestionType =
+  | 'mcq'
+  | 'true_false'
+  | 'fill_blank'
+  | 'matching'
+  | 'short_answer'
+  | 'essay';
+
+export type ExamTemplateId = 'yemeni_geometric' | 'yemeni_ribbon' | 'yemeni_classic_clean';
+export type ExamModelCode = 'A' | 'B' | 'C';
+
+export interface ExamMatchingPair {
+  left: string;
+  right: string;
+}
 
 export interface ExamQuestion {
   id: string;
@@ -152,6 +168,16 @@ export interface ExamQuestion {
   marks: number;
   options?: string[];
   correctAnswer?: string;
+  /** Pairs for matching questions: Column (أ) vs Column (ب) */
+  matchingPairs?: ExamMatchingPair[];
+  /** Optional blank answers in order for fill_blank questions */
+  blanksAnswers?: string[];
+  /** Optional number of dotted answer lines for short_answer / essay */
+  answerLines?: number;
+  /** Optional safe compressed image data URL (<= 240KB) or https image URL */
+  imageDataUrl?: string;
+  /** Optional mathematical formula / equation displayed in a crisp box under the prompt */
+  formulaText?: string;
 }
 
 export interface ExamPaper {
@@ -167,11 +193,78 @@ export interface ExamPaper {
   maxScore: number;
   status: ExamPaperStatus;
   questions: ExamQuestion[];
+  templateId?: ExamTemplateId;
+  governorate?: string;
+  directorate?: string;
+  examRound?: string;
+  examDate?: string;
+  sectionLabel?: string;
+  instructionLine?: string;
+  closingLine?: string;
+  principalName?: string;
+  /** Typography / density controls for exact page fit */
+  fontSizePt?: number;
+  lineSpacing?: number;
+  showSchoolLogo?: boolean;
   attachmentName?: string;
   attachmentUrl?: string;
   reviewerNote?: string;
   submittedAt?: string;
   reviewedAt?: string;
+  updatedAt: string;
+}
+
+export interface QuestionBankItem extends ExamQuestion {
+  gradeLevelId: string;
+  subjectKey: string;
+  teacherId: string;
+  teacherName: string;
+  tags?: string[];
+  difficulty?: 'easy' | 'medium' | 'hard';
+  createdAt: string;
+}
+
+export type ParentNoticeKind = 'absence' | 'grades' | 'finance' | 'behavior' | 'general';
+
+export interface ParentNoticeRecord {
+  id: string;
+  studentId: string;
+  studentName: string;
+  guardianName: string;
+  guardianPhone: string;
+  kind: ParentNoticeKind;
+  title: string;
+  message: string;
+  channel: 'whatsapp' | 'copy' | 'print_card';
+  teacherId?: string;
+  teacherName: string;
+  createdAt: string;
+}
+
+export interface BusStudentAssignment {
+  studentId: string;
+  stopName: string;
+  tripMode: 'both' | 'morning' | 'afternoon';
+  monthlyFeeOverride?: number;
+  active: boolean;
+}
+
+export interface BusRouteRecord {
+  id: string;
+  busCode: string;
+  routeName: string;
+  driverName: string;
+  driverPhone: string;
+  supervisorName: string;
+  plateNumber: string;
+  capacity: number;
+  monthlyFee: number;
+  morningTime: string;
+  afternoonTime: string;
+  stops: string[];
+  assignments: BusStudentAssignment[];
+  active: boolean;
+  notes?: string;
   updatedAt: string;
 }
 
@@ -339,6 +432,12 @@ export interface FinanceEntry {
   credit: number;
   type: 'fee' | 'fine' | 'payment' | 'waiver' | 'refund' | 'reversal';
   voided: boolean;
+  /** Optional YYYY-MM tag linking monthly community contribution fees/waivers */
+  billingPeriod?: string;
+  /** Optional batch ID linking entries generated together */
+  billingBatchId?: string;
+  /** Optional line classification for monthly contribution billing */
+  billingKind?: 'base' | 'sibling_discount' | 'category_exemption' | 'student_override';
 }
 
 export interface StudentFinanceAccount {
@@ -346,6 +445,78 @@ export interface StudentFinanceAccount {
   currency: CurrencyCode;
   installments: string;
   entries: FinanceEntry[];
+}
+
+export type CommunityDiscountMode = 'percent' | 'fixed';
+
+export type CommunityExemptionCategoryKey =
+  | 'martyr_child'
+  | 'orphan'
+  | 'teacher_child'
+  | 'social_case';
+
+export interface CommunityExemptionRule {
+  enabled: boolean;
+  /** 0..100 */
+  discountPct: number;
+  /** If non-empty, only apply automatically inside these class codes */
+  includedClassesOnly?: string[];
+  /** Optional class codes excluded from this automatic exemption */
+  excludedClasses?: string[];
+}
+
+export interface CommunityStudentOverride {
+  studentId: string;
+  mode: 'exempt_full' | 'discount_percent' | 'discount_fixed' | 'custom_amount';
+  value: number;
+  reason: string;
+  /** Optional class code scope; if omitted, applies regardless of class */
+  classScope?: string;
+}
+
+export interface CommunityBillingBatchLog {
+  id: string;
+  period: string;
+  date: string;
+  scopeLabel: string;
+  currency: CurrencyCode;
+  billedCount: number;
+  skippedCount: number;
+  grossTotal: number;
+  discountTotal: number;
+  netTotal: number;
+  isAuto: boolean;
+}
+
+export interface CommunityBillingConfig {
+  currency: CurrencyCode;
+  defaultMonthlyAmount: number;
+  /** Monthly fee override per class code (e.g. { '3/ث - أ': 15000 }) */
+  classFees: Record<string, number>;
+  /** Monthly fee override per gradeNum string (e.g. { '1': 5000, '12': 12000 }) */
+  gradeFees: Record<string, number>;
+  siblingDiscount: {
+    enabled: boolean;
+    /** Minimum active enrolled children in the same family to qualify */
+    minSiblings: number;
+    /** 'all' discounts every sibling, 'from_nth' discounts only children >= startFromRank */
+    applyTo: 'all' | 'from_nth';
+    /** 1-based rank threshold when applyTo === 'from_nth' (e.g. 3 means 3rd child and onward) */
+    startFromRank: number;
+    mode: CommunityDiscountMode;
+    /** Percentage (0..100) or fixed currency amount */
+    value: number;
+  };
+  exemptionRules: Record<CommunityExemptionCategoryKey, CommunityExemptionRule>;
+  studentOverrides: Record<string, CommunityStudentOverride>;
+  autoBillEnabled: boolean;
+  /** Day of month (1..28) when automatic monthly generation triggers */
+  billingDay: number;
+  installmentsCount: 1 | 2;
+  defaultLabel: string;
+  /** Last YYYY-MM automatically generated */
+  lastAutoBilledPeriod: string | null;
+  billedHistory: CommunityBillingBatchLog[];
 }
 
 export interface CommunityProject {

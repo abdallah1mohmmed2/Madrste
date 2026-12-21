@@ -12,15 +12,64 @@ import {
   normalizeArabic,
   validateNewStudentInput,
 } from '../core/logic';
-import { printHtmlDocument } from '../core/printEngine';
+import { downloadPdfDocument, printHtmlDocument } from '../core/printEngine';
+import { buildVerificationPayload, generateQrSvgString } from '../core/qrGenerator';
 import { closeModal, openModal, showToast } from '../core/shell';
 import { store } from '../core/store';
-import type { ArchiveDocRecord, StudentExemptionCategory, StudentStatus } from '../core/types';
+import type { ArchiveDocRecord, StudentExemptionCategory, StudentRecord, StudentStatus } from '../core/types';
 
 let activeFilter: 'الكل' | StudentStatus = 'الكل';
 let gradeFilter = 'all';
 let searchQuery = '';
+let showControlCols = false;
 const selectedStudentIds = new Set<string>();
+let activeOutsideMenuHandler: ((e: MouseEvent) => void) | null = null;
+let activeMenuKeyHandler: ((e: KeyboardEvent) => void) | null = null;
+
+function cleanupMenuListeners() {
+  if (activeOutsideMenuHandler) {
+    document.removeEventListener('click', activeOutsideMenuHandler);
+    activeOutsideMenuHandler = null;
+  }
+  if (activeMenuKeyHandler) {
+    document.removeEventListener('keydown', activeMenuKeyHandler);
+    activeMenuKeyHandler = null;
+  }
+}
+
+function getStudentBalanceHtml(studentId: string): string {
+  const bal = store.getStudentBalance(studentId);
+  if (bal.dir === 'alayh') {
+    return `<span class="status-text status-danger tabular-nums">عليه: ${bal.absBal.toLocaleString()} ${escapeHtml(bal.sym)}</span>`;
+  }
+  if (bal.dir === 'lahu') {
+    return `<span class="status-text status-success tabular-nums">له: ${bal.absBal.toLocaleString()} ${escapeHtml(bal.sym)}</span>`;
+  }
+  return `<span class="status-text status-info">خالص</span>`;
+}
+
+function getStatusMeta(st: StudentRecord) {
+  const statusClass =
+    st.status === 'مستجد'
+      ? 'status-success'
+      : st.status === 'مستبعد' || st.status === 'منقول'
+        ? 'status-danger'
+        : 'status-warning';
+  const statusDisplay =
+    st.status === 'وافد' && st.isTransferredRepeater ? 'وافد · معيد' : st.status;
+  return { statusClass, statusDisplay, isIsolated: st.status === 'مستبعد' || st.status === 'منقول' };
+}
+
+function buildStudentQrPayload(st: StudentRecord): string {
+  const s = store.state;
+  return buildVerificationPayload({
+    refCode: `STU-${st.id}`,
+    schoolName: s.letterhead.school,
+    title: `${st.name} (${st.grade})`,
+    recordCount: st.seat || 0,
+    dateStr: s.schoolCalendar.academicYearLabel,
+  });
+}
 
 export function renderStudentsView(container: HTMLElement) {
   const s = store.state;
@@ -49,35 +98,166 @@ export function renderStudentsView(container: HTMLElement) {
     gradeFilter = 'all';
   }
 
-  const filtered = scopedStudents.filter((st) => {
-    if (activeFilter !== 'الكل') {
-      if (activeFilter === 'معيد') {
-        if (st.status !== 'معيد' && !st.isTransferredRepeater) return false;
-      } else if (st.status !== activeFilter) {
-        return false;
+  const getFiltered = () =>
+    scopedStudents.filter((st) => {
+      if (activeFilter !== 'الكل') {
+        if (activeFilter === 'معيد') {
+          if (st.status !== 'معيد' && !st.isTransferredRepeater) return false;
+        } else if (st.status !== activeFilter) {
+          return false;
+        }
       }
-    }
-    if (gradeFilter !== 'all' && st.grade !== gradeFilter) return false;
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.trim().toLowerCase();
-    return (
-      st.name.toLowerCase().includes(q) ||
-      st.id.toLowerCase().includes(q) ||
-      st.guardianPhone.includes(q) ||
-      String(st.seat || '').includes(q)
-    );
-  });
+      if (gradeFilter !== 'all' && st.grade !== gradeFilter) return false;
+      if (!searchQuery.trim()) return true;
+      const q = searchQuery.trim().toLowerCase();
+      return (
+        st.name.toLowerCase().includes(q) ||
+        st.id.toLowerCase().includes(q) ||
+        st.guardianPhone.includes(q) ||
+        String(st.seat || '').includes(q)
+      );
+    });
 
   const isControlAllowed = s.currentRole === 'principal' || s.currentRole === 'supervisor';
+
+  const buildResultsMarkup = (filtered: StudentRecord[]) => {
+    const colSpan = showControlCols ? 8 : 6;
+    const rowsHtml = filtered.length
+      ? filtered
+          .map((st) => {
+            const { statusClass, statusDisplay, isIsolated } = getStatusMeta(st);
+            const sibCount = (phoneCounts[st.guardianPhone] || 1) - 1;
+            const balHtml = getStudentBalanceHtml(st.id);
+
+            return `
+              <tr class="stu-row-compact ${isIsolated ? 'row-alert' : ''}">
+                <td><input type="checkbox" class="stu-row-check" data-id="${escapeHtml(st.id)}" ${selectedStudentIds.has(st.id) ? 'checked' : ''} aria-label="تحديد ${escapeHtml(st.name)}" /></td>
+                <td>
+                  <button type="button" class="student-link-btn" data-open-student="${escapeHtml(st.id)}" title="فتح ملف الطالب الشامل">${escapeHtml(st.name)}</button>
+                  <div class="meta-line">
+                    <span class="tabular-nums">${escapeHtml(st.id)}</span>
+                    <span class="meta-sep">·</span>
+                    <span class="tabular-nums">${escapeHtml(st.guardianPhone)}</span>
+                    ${sibCount > 0 ? `<span class="meta-sep">·</span><span class="status-purple">${sibCount} إخوة</span>` : ''}
+                    ${st.medical ? `<span class="meta-sep">·</span><span class="status-danger" title="${escapeHtml(st.medical)}">تنبيه صحي</span>` : ''}
+                  </div>
+                </td>
+                <td><strong>${escapeHtml(st.grade)}</strong></td>
+                <td>
+                  <button type="button" class="btn btn-sm" data-status-id="${escapeHtml(st.id)}" style="min-height: 30px; padding: 3px 9px;">
+                    <span class="status-text ${statusClass}">${escapeHtml(statusDisplay)}</span>
+                  </button>
+                  ${isIsolated ? `<div class="meta-line status-danger">معزول</div>` : ''}
+                </td>
+                <td>${balHtml}</td>
+                ${
+                  showControlCols
+                    ? `
+                      <td class="tabular-nums">${st.seat ? `<strong>${st.seat}</strong>` : '—'}</td>
+                      <td>
+                        ${
+                          st.secret
+                            ? `<div class="toolbar-group" style="gap: 4px; flex-wrap: nowrap;">
+                                <span class="tabular-nums" style="font-weight: 700;">${st.revealedSecret && isControlAllowed ? escapeHtml(st.secret) : '••••'}</span>
+                                <button type="button" class="btn btn-sm btn-icon" style="min-height: 28px; width: 28px;" data-reveal-id="${escapeHtml(st.id)}" aria-label="كشف الرقم السري للطالب ${escapeHtml(st.name)}">${icon('eye', 13)}</button>
+                              </div>`
+                            : '—'
+                        }
+                      </td>
+                    `
+                    : ''
+                }
+                <td>
+                  <div class="toolbar-group" style="gap: 4px; flex-wrap: nowrap;">
+                    <button type="button" class="btn btn-sm" style="min-height: 30px; padding: 3px 8px;" data-open-student="${escapeHtml(st.id)}">الملف</button>
+                    <button type="button" class="btn btn-sm" style="min-height: 30px; padding: 3px 8px;" data-card-id="${escapeHtml(st.id)}">QR</button>
+                  </div>
+                </td>
+              </tr>
+            `;
+          })
+          .join('')
+      : `<tr><td colspan="${colSpan}" style="text-align: center; padding: 22px; color: var(--text-muted);">لا توجد سجلات طلاب مطابقة للتصفية الحالية</td></tr>`;
+
+    const mobileHtml = filtered.length
+      ? filtered
+          .map((st) => {
+            const { statusClass, statusDisplay, isIsolated } = getStatusMeta(st);
+            const sibCount = (phoneCounts[st.guardianPhone] || 1) - 1;
+            const balHtml = getStudentBalanceHtml(st.id);
+
+            return `
+              <div class="stu-mobile-row ${isIsolated ? 'row-alert' : ''}">
+                <div class="stu-mobile-head">
+                  <div style="display: flex; align-items: flex-start; gap: 8px; min-width: 0; flex: 1;">
+                    <input type="checkbox" class="stu-row-check" data-id="${escapeHtml(st.id)}" ${selectedStudentIds.has(st.id) ? 'checked' : ''} style="margin-top: 4px;" aria-label="تحديد ${escapeHtml(st.name)}" />
+                    <div style="min-width: 0;">
+                      <button type="button" class="student-link-btn" data-open-student="${escapeHtml(st.id)}">${escapeHtml(st.name)}</button>
+                      <div class="meta-line">
+                        <span class="tabular-nums">${escapeHtml(st.id)}</span>
+                        <span class="meta-sep">·</span>
+                        <strong>${escapeHtml(st.grade)}</strong>
+                        <span class="meta-sep">·</span>
+                        <span class="tabular-nums">${escapeHtml(st.guardianPhone)}</span>
+                        ${sibCount > 0 ? `<span class="meta-sep">·</span><span class="status-purple">${sibCount} إخوة</span>` : ''}
+                        ${st.medical ? `<span class="meta-sep">·</span><span class="status-danger">تنبيه صحي</span>` : ''}
+                      </div>
+                    </div>
+                  </div>
+                  <button type="button" class="btn btn-sm" data-status-id="${escapeHtml(st.id)}" style="min-height: 30px; padding: 3px 8px;">
+                    <span class="status-text ${statusClass}">${escapeHtml(statusDisplay)}</span>
+                  </button>
+                </div>
+                <div class="stu-mobile-meta">
+                  <div>${balHtml}${showControlCols ? ` <span class="meta-sep">·</span> <span class="tabular-nums">جلوس: ${st.seat ?? '—'}</span>` : ''}</div>
+                  <div class="stu-mobile-actions">
+                    ${
+                      showControlCols && st.secret
+                        ? `<button type="button" class="btn btn-sm" style="min-height: 30px; padding: 3px 8px;" data-reveal-id="${escapeHtml(st.id)}">${st.revealedSecret && isControlAllowed ? escapeHtml(st.secret) : 'سري ••••'}</button>`
+                        : ''
+                    }
+                    <button type="button" class="btn btn-sm" style="min-height: 30px; padding: 3px 9px;" data-open-student="${escapeHtml(st.id)}">الملف</button>
+                    <button type="button" class="btn btn-sm" style="min-height: 30px; padding: 3px 9px;" data-card-id="${escapeHtml(st.id)}">QR</button>
+                  </div>
+                </div>
+              </div>
+            `;
+          })
+          .join('')
+      : `<div style="text-align: center; padding: 20px; color: var(--text-muted); font-size: var(--text-sm);">لا توجد سجلات طلاب مطابقة للتصفية الحالية</div>`;
+
+    return `
+      <div class="table-wrap stu-desktop-table">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th style="width: 36px;"><input type="checkbox" id="stu-select-all" aria-label="تحديد جميع الطلاب" /></th>
+              <th>الطالب</th>
+              <th>الصف</th>
+              <th>الحالة</th>
+              <th>الذمة المالية</th>
+              ${showControlCols ? '<th>الجلوس</th><th>السري</th>' : ''}
+              <th style="width: 120px;">إجراءات</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+      <div class="stu-mobile-list">${mobileHtml}</div>
+    `;
+  };
+
+  cleanupMenuListeners();
+  const filtered = getFiltered();
 
   container.innerHTML = `
     ${
       isScopedTeacher
-        ? `<div class="notice-banner notice-info" style="margin-bottom: 12px;"><span>نطاق عرض المعلم: تظهر فقط الصفوف والطلاب المسندة إليك (${escapeHtml(activeMember.assignedGrades.join('، '))}).</span></div>`
+        ? `<div class="notice-banner notice-info"><span>نطاق عرض المعلم: تظهر فقط الصفوف والطلاب المسندة إليك (${escapeHtml(activeMember.assignedGrades.join('، '))}).</span></div>`
         : ''
     }
-    <!-- Live Status Filter Bar -->
-    <section class="toolbar">
+    <!-- Compact Status Filter Bar -->
+    <section class="stu-filter-bar">
       <div class="segmented" role="tablist" aria-label="تصفية الطلاب حسب حالة القيد">
         ${statuses
           .map((st) => {
@@ -97,21 +277,19 @@ export function renderStudentsView(container: HTMLElement) {
           .join('')}
       </div>
 
-      <div class="toolbar-group">
-        <span class="status-text ${s.controlRegistryLocked ? 'status-danger' : 'status-warning'}">
-          ${icon(s.controlRegistryLocked ? 'lock' : 'unlock', 14)}
-          <span>${s.controlRegistryLocked ? 'أرقام الكنترول مقفلة' : 'أرقام الكنترول مفتوحة'}</span>
-        </span>
-      </div>
+      <span class="status-text ${s.controlRegistryLocked ? 'status-danger' : 'status-warning'}" style="font-size: 0.78rem;">
+        ${icon(s.controlRegistryLocked ? 'lock' : 'unlock', 13)}
+        <span>${s.controlRegistryLocked ? 'أرقام الكنترول مقفلة' : 'أرقام الكنترول مفتوحة'}</span>
+      </span>
     </section>
 
-    <!-- Registry Table Card -->
+    <!-- Clean Registry Card -->
     <section class="surface-card">
-      <div class="toolbar">
-        <div class="toolbar-group">
-          <input id="stu-search-input" type="search" class="ctrl" style="min-width: 220px;" value="${escapeHtml(searchQuery)}" placeholder="بحث بالاسم، الجلوس، هاتف ولي الأمر..." aria-label="بحث في سجل الطلاب" />
+      <div class="stu-toolbar">
+        <div class="stu-toolbar-start">
+          <input id="stu-search-input" type="search" class="ctrl" value="${escapeHtml(searchQuery)}" placeholder="بحث بالاسم، الرقم، الهاتف، الجلوس..." aria-label="بحث في سجل الطلاب" />
           <select id="stu-grade-filter" class="ctrl" aria-label="تصفية حسب الصف الدراسي">
-            <option value="all" ${gradeFilter === 'all' ? 'selected' : ''}>كل الصفوف والشعب (${scopedClasses.length})</option>
+            <option value="all" ${gradeFilter === 'all' ? 'selected' : ''}>كل الصفوف (${scopedClasses.length})</option>
             ${scopedClasses
               .map((cls) => {
                 const clsCount = scopedStudents.filter((st) => st.grade === cls.code).length;
@@ -119,136 +297,139 @@ export function renderStudentsView(container: HTMLElement) {
               })
               .join('')}
           </select>
-          ${
-            canManageGrades
-              ? `<button type="button" class="btn btn-sm" id="btn-goto-grades-mgmt">${icon('textbooks', 14)}<span>إدارة الصفوف والشعب</span></button>`
-              : ''
-          }
         </div>
-        <div class="toolbar-group">
-          <button type="button" class="btn btn-primary" id="btn-new-student">${icon('plus', 15)}<span>تسجيل طالب جديد</span></button>
-          <button type="button" class="btn" id="btn-control-gen">${icon('lock', 15)}<span>توليد الجلوس والسرية</span></button>
-          <button type="button" class="btn btn-warning" id="btn-rollover">معالج الترحيل السنوي</button>
-          <button type="button" class="btn" id="btn-goto-etl">استيراد Excel</button>
+
+        <div class="stu-toolbar-end">
+          <button type="button" class="btn btn-sm ${showControlCols ? 'btn-primary' : ''}" id="btn-toggle-control-cols" aria-pressed="${showControlCols}">
+            ${icon('lock', 14)}
+            <span>${showControlCols ? 'إخفاء الكنترول' : 'أعمدة الكنترول'}</span>
+          </button>
+
+          <div class="stu-more-wrap">
+            <button type="button" class="btn btn-sm" id="btn-stu-more" aria-expanded="false" aria-haspopup="menu">
+              <span>المزيد</span>${icon('chevronDown', 13)}
+            </button>
+            <div class="stu-more-menu" id="stu-more-menu" role="menu">
+              <button type="button" class="stu-more-item" id="btn-control-gen" role="menuitem">
+                ${icon('lock', 14)}<span>توليد الجلوس والسرية</span>
+              </button>
+              <button type="button" class="stu-more-item is-warn" id="btn-rollover" role="menuitem">
+                ${icon('refresh', 14)}<span>معالج الترحيل السنوي</span>
+              </button>
+              <button type="button" class="stu-more-item" id="btn-goto-etl" role="menuitem">
+                ${icon('upload', 14)}<span>استيراد Excel</span>
+              </button>
+              ${
+                canManageGrades
+                  ? `<button type="button" class="stu-more-item" id="btn-goto-grades-mgmt" role="menuitem">
+                      ${icon('textbooks', 14)}<span>إدارة الصفوف والشعب</span>
+                    </button>`
+                  : ''
+              }
+            </div>
+          </div>
+
+          <button type="button" class="btn btn-sm btn-primary" id="btn-new-student">
+            ${icon('plus', 14)}<span>تسجيل طالب جديد</span>
+          </button>
         </div>
       </div>
 
-      <div class="table-wrap">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th style="width: 40px;"><input type="checkbox" id="stu-select-all" aria-label="تحديد جميع الطلاب" /></th>
-              <th>الطالب والبيانات الديموغرافية</th>
-              <th>الصف / الشعبة</th>
-              <th>حالة القيد</th>
-              <th>الذمة المالية (له / عليه)</th>
-              <th>رقم الجلوس</th>
-              <th>الرقم السري</th>
-              <th>بطاقة QR</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${
-              filtered.length
-                ? filtered
-                    .map((st) => {
-                      const isIsolated = st.status === 'مستبعد' || st.status === 'منقول';
-                      const bal = store.getStudentBalance(st.id);
-                      const sibCount = (phoneCounts[st.guardianPhone] || 1) - 1;
-                      const balHtml =
-                        bal.dir === 'alayh'
-                          ? `<span class="status-text status-danger tabular-nums">عليه: ${bal.absBal.toLocaleString()} ${escapeHtml(bal.sym)}</span>`
-                          : bal.dir === 'lahu'
-                            ? `<span class="status-text status-success tabular-nums">له: ${bal.absBal.toLocaleString()} ${escapeHtml(bal.sym)}</span>`
-                            : `<span class="status-text status-info">خالص الذمة</span>`;
-
-                      const statusClass =
-                        st.status === 'مستجد'
-                          ? 'status-success'
-                          : st.status === 'مستبعد' || st.status === 'منقول'
-                            ? 'status-danger'
-                            : 'status-warning';
-
-                      const statusDisplay =
-                        st.status === 'وافد' && st.isTransferredRepeater ? 'وافد · راسب (معيد)' : st.status;
-                      const addressSummary = st.address
-                        ? `${st.address.governorate} - ${st.address.district} - ${st.address.uzlah} - ${st.address.village}`
-                        : '';
-
-                      return `
-                      <tr class="${isIsolated ? 'row-alert' : ''}">
-                        <td><input type="checkbox" class="stu-row-check" data-id="${st.id}" ${selectedStudentIds.has(st.id) ? 'checked' : ''} aria-label="تحديد ${escapeHtml(st.name)}" /></td>
-                        <td>
-                          <button type="button" class="student-link-btn" data-open-student="${escapeHtml(st.id)}" title="فتح ملف الطالب الشامل">${escapeHtml(st.name)}</button>
-                          <div class="meta-line">
-                            <span class="tabular-nums">${escapeHtml(st.id)}</span>
-                            <span class="meta-sep">·</span>
-                            <span>${calcAgeYears(st.dob)} سنة</span>
-                            <span class="meta-sep">·</span>
-                            <span class="tabular-nums">${escapeHtml(st.guardianPhone)}</span>
-                            ${st.guardianRelation || st.guardianJob ? `<span class="meta-sep">·</span><span>${escapeHtml(st.guardianName)}${st.guardianRelation ? ` (${escapeHtml(st.guardianRelation)}${st.guardianJob ? ` · ${escapeHtml(st.guardianJob)}` : ''})` : ''}</span>` : ''}
-                            ${sibCount > 0 ? `<span class="meta-sep">·</span><span class="status-purple">${sibCount} إخوة</span>` : ''}
-                            ${st.medical ? `<span class="meta-sep">·</span><span class="status-danger" title="${escapeHtml(st.medical)}">تنبيه صحي</span>` : ''}
-                          </div>
-                          ${
-                            addressSummary || st.previousSchool || st.enrolledDate
-                              ? `
-                            <div class="meta-line">
-                              ${addressSummary ? `<span>العنوان: ${escapeHtml(addressSummary)}</span>` : ''}
-                              ${st.previousSchool ? `<span class="meta-sep">·</span><span>المدرسة السابقة: ${escapeHtml(st.previousSchool)}</span>` : ''}
-                              ${st.enrolledDate ? `<span class="meta-sep">·</span><span class="tabular-nums">تاريخ القيد: ${escapeHtml(st.enrolledDate)}</span>` : ''}
-                            </div>
-                          `
-                              : ''
-                          }
-                        </td>
-                        <td>
-                          <strong>${escapeHtml(st.grade)}</strong>
-                        </td>
-                        <td>
-                          <button type="button" class="btn btn-sm" data-status-id="${st.id}">
-                            <span class="status-text ${statusClass}">${escapeHtml(statusDisplay)}</span>
-                          </button>
-                          ${isIsolated ? `<div class="meta-line status-danger">معزول من التحضير</div>` : ''}
-                        </td>
-                        <td>${balHtml}</td>
-                        <td class="tabular-nums">${st.seat ? `<strong>${st.seat}</strong>` : '—'}</td>
-                        <td>
-                          ${
-                            st.secret
-                              ? `
-                            <div class="toolbar-group" style="gap: 6px;">
-                              <span class="tabular-nums" style="font-weight: 700;">${st.revealedSecret && isControlAllowed ? escapeHtml(st.secret) : '••••'}</span>
-                              <button type="button" class="btn btn-sm btn-icon" data-reveal-id="${st.id}" aria-label="كشف الرقم السري للطالب ${escapeHtml(st.name)}">
-                                ${icon('eye', 14)}
-                              </button>
-                            </div>
-                          `
-                              : '—'
-                          }
-                        </td>
-                        <td>
-                          <button type="button" class="btn btn-sm" data-card-id="${st.id}">بطاقة QR</button>
-                        </td>
-                      </tr>
-                    `;
-                    })
-                    .join('')
-                : `<tr><td colspan="8" style="text-align: center; padding: 26px; color: var(--text-muted);">لا توجد سجلات طلاب مطابقة للتصفية الحالية</td></tr>`
-            }
-          </tbody>
-        </table>
+      <div id="stu-results-count" class="meta-line" style="font-size: 0.78rem;">
+        <span>عرض <strong class="tabular-nums">${filtered.length}</strong> من <strong class="tabular-nums">${scopedStudents.length}</strong> طالب — اضغط اسم الطالب لفتح كامل التفاصيل (العنوان، ولي الأمر، المدرسة السابقة، الوثائق).</span>
       </div>
+
+      <div id="stu-results-zone">${buildResultsMarkup(filtered)}</div>
     </section>
 
     <!-- Floating Bulk Action Bar -->
-    <div class="floating-bulk-bar ${selectedStudentIds.size > 0 ? 'visible' : ''}" role="region" aria-label="إجراءات جماعية">
-      <strong class="tabular-nums">تم تحديد ${selectedStudentIds.size} طلاب</strong>
+    <div class="floating-bulk-bar ${selectedStudentIds.size > 0 ? 'visible' : ''}" id="stu-bulk-bar" role="region" aria-label="إجراءات جماعية">
+      <strong class="tabular-nums" id="stu-bulk-count">تم تحديد ${selectedStudentIds.size} طلاب</strong>
       <button type="button" class="btn btn-sm" id="bulk-gen-seats">توليد أرقام جلوس</button>
       <button type="button" class="btn btn-sm" id="bulk-print-ids">طباعة بطاقات QR</button>
       <button type="button" class="btn btn-sm" id="bulk-clear">إلغاء التحديد</button>
     </div>
   `;
+
+  const syncBulkBar = () => {
+    const bar = document.getElementById('stu-bulk-bar');
+    const lbl = document.getElementById('stu-bulk-count');
+    if (bar) bar.classList.toggle('visible', selectedStudentIds.size > 0);
+    if (lbl) lbl.textContent = `تم تحديد ${selectedStudentIds.size} طلاب`;
+  };
+
+  const wireResultEvents = () => {
+    const zone = document.getElementById('stu-results-zone');
+    if (!zone) return;
+
+    const selectAll = document.getElementById('stu-select-all') as HTMLInputElement | null;
+    if (selectAll) {
+      const currentFiltered = getFiltered();
+      selectAll.checked =
+        currentFiltered.length > 0 && currentFiltered.every((st) => selectedStudentIds.has(st.id));
+      selectAll.addEventListener('change', () => {
+        const latest = getFiltered();
+        if (selectAll.checked) latest.forEach((st) => selectedStudentIds.add(st.id));
+        else latest.forEach((st) => selectedStudentIds.delete(st.id));
+        refreshResultsOnly();
+        syncBulkBar();
+      });
+    }
+
+    zone.querySelectorAll<HTMLInputElement>('.stu-row-check').forEach((chk) => {
+      chk.addEventListener('change', () => {
+        const id = chk.dataset.id!;
+        if (chk.checked) selectedStudentIds.add(id);
+        else selectedStudentIds.delete(id);
+        // Mirror check state across desktop/mobile DOM nodes
+        zone.querySelectorAll<HTMLInputElement>(`.stu-row-check[data-id="${CSS.escape(id)}"]`).forEach((el) => {
+          el.checked = chk.checked;
+        });
+        syncBulkBar();
+      });
+    });
+
+    zone.querySelectorAll<HTMLButtonElement>('[data-reveal-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!isControlAllowed) {
+          showToast('كشف الرقم السري متاح لمدير النظام والمشرف ولجنة الكنترول فقط');
+          return;
+        }
+        const id = btn.dataset.revealId!;
+        const st = store.state.students.find((x) => x.id === id);
+        if (!st) return;
+        store.update((draft) => {
+          const target = draft.students.find((x) => x.id === id);
+          if (!target) return;
+          target.revealedSecret = !target.revealedSecret;
+          if (target.revealedSecret) {
+            store.addAudit(true, 'كشف الرقم السري لطالب', `${target.name} (${target.id})`, 'مخفي', 'مكشوف', 'مراجعة لجنة الكنترول');
+          }
+        });
+      });
+    });
+
+    zone.querySelectorAll<HTMLButtonElement>('[data-status-id]').forEach((btn) => {
+      btn.addEventListener('click', () => openStatusModal(btn.dataset.statusId!));
+    });
+
+    zone.querySelectorAll<HTMLButtonElement>('[data-card-id]').forEach((btn) => {
+      btn.addEventListener('click', () => openIdCardModal(btn.dataset.cardId!));
+    });
+  };
+
+  const refreshResultsOnly = () => {
+    const zone = document.getElementById('stu-results-zone');
+    const countEl = document.getElementById('stu-results-count');
+    const latest = getFiltered();
+    if (zone) zone.innerHTML = buildResultsMarkup(latest);
+    if (countEl) {
+      countEl.innerHTML = `<span>عرض <strong class="tabular-nums">${latest.length}</strong> من <strong class="tabular-nums">${scopedStudents.length}</strong> طالب — اضغط اسم الطالب لفتح كامل التفاصيل (العنوان، ولي الأمر، المدرسة السابقة، الوثائق).</span>`;
+    }
+    wireResultEvents();
+  };
+
+  wireResultEvents();
 
   // Filter buttons
   container.querySelectorAll<HTMLButtonElement>('[data-filter]').forEach((btn) => {
@@ -258,16 +439,11 @@ export function renderStudentsView(container: HTMLElement) {
     });
   });
 
-  // Search & grade filter
+  // Search (partial refresh — zero focus flicker!) & grade filter
   const searchInput = document.getElementById('stu-search-input') as HTMLInputElement | null;
   searchInput?.addEventListener('input', () => {
     searchQuery = searchInput.value;
-    renderStudentsView(container);
-    const refocused = document.getElementById('stu-search-input') as HTMLInputElement | null;
-    if (refocused) {
-      refocused.focus();
-      refocused.setSelectionRange(refocused.value.length, refocused.value.length);
-    }
+    refreshResultsOnly();
   });
 
   document.getElementById('stu-grade-filter')?.addEventListener('change', (e) => {
@@ -275,39 +451,59 @@ export function renderStudentsView(container: HTMLElement) {
     renderStudentsView(container);
   });
 
-  // Checkboxes
-  document.getElementById('stu-select-all')?.addEventListener('change', (e) => {
-    const checked = (e.target as HTMLInputElement).checked;
-    if (checked) filtered.forEach((st) => selectedStudentIds.add(st.id));
-    else selectedStudentIds.clear();
+  // Control columns toggle
+  document.getElementById('btn-toggle-control-cols')?.addEventListener('click', () => {
+    showControlCols = !showControlCols;
     renderStudentsView(container);
-  });
-  container.querySelectorAll<HTMLInputElement>('.stu-row-check').forEach((chk) => {
-    chk.addEventListener('change', () => {
-      const id = chk.dataset.id!;
-      if (chk.checked) selectedStudentIds.add(id);
-      else selectedStudentIds.delete(id);
-      renderStudentsView(container);
-    });
   });
 
+  // More dropdown menu
+  const moreBtn = document.getElementById('btn-stu-more');
+  const moreMenu = document.getElementById('stu-more-menu');
+  const closeMoreMenu = () => {
+    moreMenu?.classList.remove('open');
+    moreBtn?.setAttribute('aria-expanded', 'false');
+  };
+  moreBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const isOpen = moreMenu?.classList.toggle('open') ?? false;
+    moreBtn.setAttribute('aria-expanded', String(isOpen));
+  });
+  activeOutsideMenuHandler = (e: MouseEvent) => {
+    if (!moreMenu?.contains(e.target as Node) && e.target !== moreBtn) {
+      closeMoreMenu();
+    }
+  };
+  activeMenuKeyHandler = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') closeMoreMenu();
+  };
+  document.addEventListener('click', activeOutsideMenuHandler);
+  document.addEventListener('keydown', activeMenuKeyHandler);
+
+  // Bulk bar actions
   document.getElementById('bulk-clear')?.addEventListener('click', () => {
     selectedStudentIds.clear();
-    renderStudentsView(container);
+    refreshResultsOnly();
+    syncBulkBar();
   });
   document.getElementById('bulk-gen-seats')?.addEventListener('click', () => openControlGenModal());
-  document.getElementById('bulk-print-ids')?.addEventListener('click', () => {
+  document.getElementById('bulk-print-ids')?.addEventListener('click', async () => {
     const picked = store.state.students.filter((st) => selectedStudentIds.has(st.id));
     if (!picked.length) {
       showToast('حدد طالباً واحداً على الأقل لطباعة البطاقات');
       return;
     }
     const lh = store.state.letterhead;
+    const qrSvgs = await Promise.all(
+      picked.map((st) =>
+        generateQrSvgString(buildStudentQrPayload(st), 72).catch(() => '')
+      )
+    );
     const cardsHtml = `
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;">
         ${picked
           .map(
-            (st) => `
+            (st, idx) => `
           <div style="border:1.5px solid #0f172a;border-radius:8px;padding:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;break-inside:avoid;">
             <div>
               <div style="font-size:0.68rem;color:#1d4ed8;font-weight:800;">${escapeHtml(lh.school)}</div>
@@ -315,8 +511,8 @@ export function renderStudentsView(container: HTMLElement) {
               <div style="font-size:0.74rem;" class="tabular-nums">الرقم الأكاديمي: ${escapeHtml(st.id)} · ${escapeHtml(st.grade)}</div>
               <div style="font-size:0.74rem;" class="tabular-nums">رقم الجلوس: ${escapeHtml(st.seat || 'غير محدد')} · ${escapeHtml(st.status)}</div>
             </div>
-            <div style="width:64px;height:64px;border:1.5px solid #0f172a;border-radius:6px;display:grid;place-items:center;font-family:monospace;font-size:0.65rem;font-weight:800;text-align:center;flex-shrink:0;">
-              QR<br/>${escapeHtml(st.id)}
+            <div style="width:70px;height:70px;border:1px solid #cbd5e1;border-radius:6px;background:#ffffff;display:grid;place-items:center;padding:3px;flex-shrink:0;">
+              ${qrSvgs[idx] || `<span style="font-size:0.6rem;font-weight:800;">${escapeHtml(st.id)}</span>`}
             </div>
           </div>
         `
@@ -331,47 +527,29 @@ export function renderStudentsView(container: HTMLElement) {
       orientation: 'portrait',
       marginMm: 10,
     });
-    showToast(printed ? `تم تجهيز ${picked.length} بطاقة طالب للطباعة الفعلية` : 'تعذر فتح نافذة الطباعة');
+    showToast(printed ? `تم تجهيز ${picked.length} بطاقة طالب وفتح نافذة الطباعة` : 'تعذر فتح نافذة الطباعة');
     selectedStudentIds.clear();
-    renderStudentsView(container);
+    refreshResultsOnly();
+    syncBulkBar();
   });
 
-  // Buttons
+  // Primary & More Menu buttons
   document.getElementById('btn-new-student')?.addEventListener('click', openNewStudentModal);
-  document.getElementById('btn-goto-grades-mgmt')?.addEventListener('click', () => store.navigate('gradesManagement'));
-  document.getElementById('btn-control-gen')?.addEventListener('click', openControlGenModal);
-  document.getElementById('btn-rollover')?.addEventListener('click', openRolloverModal);
-  document.getElementById('btn-goto-etl')?.addEventListener('click', () => store.navigate('import'));
-
-  // Reveal Secret
-  container.querySelectorAll<HTMLButtonElement>('[data-reveal-id]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      if (!isControlAllowed) {
-        showToast('كشف الرقم السري متاح لمدير النظام والمشرف ولجنة الكنترول فقط');
-        return;
-      }
-      const id = btn.dataset.revealId!;
-      const st = store.state.students.find((x) => x.id === id);
-      if (!st) return;
-      store.update((draft) => {
-        const target = draft.students.find((x) => x.id === id);
-        if (!target) return;
-        target.revealedSecret = !target.revealedSecret;
-        if (target.revealedSecret) {
-          store.addAudit(true, 'كشف الرقم السري لطالب', `${target.name} (${target.id})`, 'مخفي', 'مكشوف', 'مراجعة لجنة الكنترول');
-        }
-      });
-    });
+  document.getElementById('btn-goto-grades-mgmt')?.addEventListener('click', () => {
+    closeMoreMenu();
+    store.navigate('gradesManagement');
   });
-
-  // Status governance modal
-  container.querySelectorAll<HTMLButtonElement>('[data-status-id]').forEach((btn) => {
-    btn.addEventListener('click', () => openStatusModal(btn.dataset.statusId!));
+  document.getElementById('btn-control-gen')?.addEventListener('click', () => {
+    closeMoreMenu();
+    openControlGenModal();
   });
-
-  // ID Card preview modal
-  container.querySelectorAll<HTMLButtonElement>('[data-card-id]').forEach((btn) => {
-    btn.addEventListener('click', () => openIdCardModal(btn.dataset.cardId!));
+  document.getElementById('btn-rollover')?.addEventListener('click', () => {
+    closeMoreMenu();
+    openRolloverModal();
+  });
+  document.getElementById('btn-goto-etl')?.addEventListener('click', () => {
+    closeMoreMenu();
+    store.navigate('import');
   });
 }
 
@@ -1009,49 +1187,79 @@ function openRolloverModal() {
 function openIdCardModal(studentId: string) {
   const st = store.state.students.find((x) => x.id === studentId);
   if (!st) return;
+  const yearLabel = store.state.schoolCalendar.academicYearLabel;
+  let cachedQrSvg = '';
+
   openModal(
     'معاينة بطاقة الطالب (ID Card + QR)',
     `
-      <div class="surface-card" style="flex-direction: row; justify-content: space-between; align-items: center;">
+      <div class="surface-card" style="flex-direction: row; justify-content: space-between; align-items: center; gap: 12px;">
         <div>
-          <div class="meta-line"><span>بطاقة طالب رسمية · 2026-2027</span></div>
+          <div class="meta-line"><span>بطاقة طالب رسمية · ${escapeHtml(yearLabel)}</span></div>
           <h3 style="margin: 4px 0;">${escapeHtml(st.name)}</h3>
-          <div class="meta-line"><span>الرقم الأكاديمي: ${escapeHtml(st.id)}</span><span class="meta-sep">·</span><span>${escapeHtml(st.grade)}</span></div>
-          <div class="meta-line"><span>رقم الجلوس: ${st.seat || 'غير محدد'}</span></div>
+          <div class="meta-line"><span>الرقم الأكاديمي: <strong class="tabular-nums">${escapeHtml(st.id)}</strong></span><span class="meta-sep">·</span><span>${escapeHtml(st.grade)}</span></div>
+          <div class="meta-line"><span>رقم الجلوس: <strong class="tabular-nums">${st.seat || 'غير محدد'}</strong></span></div>
         </div>
-        <div style="width: 82px; height: 82px; border: 2px solid var(--text-primary); border-radius: 10px; display: grid; place-items: center; font-family: var(--font-mono); font-size: 0.7rem; font-weight: 700; text-align: center;">
-          QR<br/>${escapeHtml(st.id)}
+        <div class="stu-qr-box" id="id-modal-qr-slot">
+          <span style="font-size: 0.65rem; color: var(--text-muted);">QR…</span>
         </div>
       </div>
-      <button type="button" class="btn btn-primary" id="id-print-btn">إرسال البطاقة للطباعة</button>
+      <div class="toolbar-group" style="width: 100%;">
+        <button type="button" class="btn btn-primary" id="id-print-btn" style="flex: 1;">طباعة البطاقة</button>
+        <button type="button" class="btn" id="id-pdf-btn">تحميل PDF</button>
+      </div>
     `
   );
-  document.getElementById('id-print-btn')?.addEventListener('click', () => {
+
+  void generateQrSvgString(buildStudentQrPayload(st), 80).then((svg) => {
+    cachedQrSvg = svg;
+    const slot = document.getElementById('id-modal-qr-slot');
+    if (slot) slot.innerHTML = svg;
+  });
+
+  const buildSingleCardHtml = () => {
     const lh = store.state.letterhead;
-    const cardHtml = `
+    return `
       <div style="max-width:110mm;margin:10mm auto;border:2px solid #0f172a;border-radius:10px;padding:16px;display:flex;justify-content:space-between;align-items:center;gap:14px;">
         <div>
           <div style="font-size:0.74rem;color:#1d4ed8;font-weight:800;">${escapeHtml(lh.school)}</div>
-          <div style="font-size:0.68rem;color:#475569;">بطاقة طالب رسمية · ${escapeHtml(store.state.schoolCalendar.academicYearLabel)}</div>
+          <div style="font-size:0.68rem;color:#475569;">بطاقة طالب رسمية · ${escapeHtml(yearLabel)}</div>
           <h3 style="margin:6px 0 4px;font-size:1.05rem;">${escapeHtml(st.name)}</h3>
           <div style="font-size:0.78rem;" class="tabular-nums">الرقم الأكاديمي: ${escapeHtml(st.id)}</div>
           <div style="font-size:0.78rem;">الصف / الشعبة: ${escapeHtml(st.grade)} · النوع: ${escapeHtml(st.gender)}</div>
           <div style="font-size:0.78rem;" class="tabular-nums">رقم الجلوس: ${escapeHtml(st.seat || 'غير محدد')}</div>
         </div>
-        <div style="width:78px;height:78px;border:2px solid #0f172a;border-radius:8px;display:grid;place-items:center;font-family:monospace;font-size:0.72rem;font-weight:800;text-align:center;flex-shrink:0;">
-          QR<br/>${escapeHtml(st.id)}
+        <div style="width:80px;height:80px;border:1px solid #cbd5e1;border-radius:8px;background:#ffffff;display:grid;place-items:center;padding:4px;flex-shrink:0;">
+          ${cachedQrSvg || `<span style="font-family:monospace;font-size:0.7rem;font-weight:800;">${escapeHtml(st.id)}</span>`}
         </div>
       </div>
     `;
+  };
+
+  document.getElementById('id-print-btn')?.addEventListener('click', () => {
     const printed = printHtmlDocument({
       title: `بطاقة الطالب - ${st.name}`,
-      bodyHtml: cardHtml,
+      bodyHtml: buildSingleCardHtml(),
       paperSize: 'A4',
       orientation: 'portrait',
       marginMm: 10,
     });
     closeModal();
-    showToast(printed ? `تم تجهيز بطاقة (${st.name}) للطباعة الفعلية` : 'تعذر فتح نافذة الطباعة');
+    showToast(printed ? `تم تجهيز بطاقة (${st.name}) وفتح نافذة الطباعة` : 'تعذر فتح نافذة الطباعة');
+  });
+
+  document.getElementById('id-pdf-btn')?.addEventListener('click', async () => {
+    if (!cachedQrSvg) {
+      cachedQrSvg = await generateQrSvgString(buildStudentQrPayload(st), 80).catch(() => '');
+    }
+    const ok = await downloadPdfDocument(`student-card-${st.id}.pdf`, {
+      title: `بطاقة الطالب - ${st.name}`,
+      bodyHtml: buildSingleCardHtml(),
+      paperSize: 'A4',
+      orientation: 'portrait',
+      marginMm: 10,
+    });
+    showToast(ok ? `تم تحميل ملف PDF لبطاقة (${st.name})` : 'تعذر توليد ملف PDF حالياً');
   });
 }
 

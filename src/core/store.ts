@@ -52,6 +52,14 @@ import {
   buildInitialSubjectBooks,
   validateExamPaper,
 } from './academicExpansionLogic';
+import {
+  buildMonthlyBillingEntries,
+  createDefaultCommunityBillingConfig,
+  mergeCommunityBillingConfig,
+  previewBatchCommunityBilling,
+  shouldRunAutoMonthlyBilling,
+} from './communityBilling';
+import { buildBusMonthlyBillingPreview } from './transportLogic';
 import type {
   AcademicBranch,
   AcademicYearRecord,
@@ -59,8 +67,12 @@ import type {
   AttendanceCode,
   AttendanceRecordMap,
   BookCustodyStatus,
+  BusRouteRecord,
+  BusStudentAssignment,
+  CommunityBillingConfig,
   CommunityDonor,
   CommunityProject,
+  CommunityStudentOverride,
   ControlExamRow,
   CurrencyCode,
   DailyDutyEntry,
@@ -79,9 +91,11 @@ import type {
   GradeTrack,
   GradebookStudentRow,
   LiveRoomStatus,
+  ParentNoticeRecord,
   PendingApproval,
   PeriodAttendanceMap,
   PeriodScheduleConfig,
+  QuestionBankItem,
   ReportHistoryItem,
   RouteId,
   SchoolCalendarConfig,
@@ -144,6 +158,9 @@ export interface AppState {
   gradeSubjectConfigs: GradeSubjectConfig[];
   gradeAuditCommittees: Record<string, GradeAuditCommittee>;
   examPapers: ExamPaper[];
+  questionBank: QuestionBankItem[];
+  busRoutes: BusRouteRecord[];
+  parentNotices: ParentNoticeRecord[];
   curriculumUnits: CurriculumUnit[];
   subjectBooks: SubjectBook[];
   // Projected read-only views kept synced from the normalized academic structure
@@ -186,6 +203,7 @@ export interface AppState {
   financeAccounts: StudentFinanceAccount[];
   communityProjects: CommunityProject[];
   communityDonors: CommunityDonor[];
+  communityBillingConfig: CommunityBillingConfig;
 
   textbookSubjects: TextbookSubject[];
   textbookCustody: TextbookCustodyMap;
@@ -206,6 +224,7 @@ export interface AppState {
     right2: string;
     school: string;
     left: string;
+    logoDataUrl?: string;
   };
   reportHistory: ReportHistoryItem[];
 
@@ -1412,6 +1431,45 @@ function createInitialState(): AppState {
     financeAccounts,
     communityProjects,
     communityDonors,
+    communityBillingConfig: createDefaultCommunityBillingConfig(),
+    questionBank: [],
+    busRoutes: [
+      {
+        id: 'BUS-1',
+        busCode: 'ح-01',
+        routeName: 'الخط الشمالي (التحرير — الحصبة — المدرسة)',
+        driverName: 'أحمد صالح الحاج',
+        driverPhone: '771234567',
+        supervisorName: 'أ. سالم المروني',
+        plateNumber: 'أ/14285',
+        capacity: 28,
+        monthlyFee: 8000,
+        morningTime: '06:45',
+        afternoonTime: '13:15',
+        stops: ['جولة التحرير', 'سوق الحصبة', 'شارع الستين الشمالي', 'بوابة المدرسة'],
+        assignments: [],
+        active: true,
+        updatedAt: new Date().toISOString().slice(0, 10),
+      },
+      {
+        id: 'BUS-2',
+        busCode: 'ح-02',
+        routeName: 'الخط الجنوبي (حدة — الأصبحي — المدرسة)',
+        driverName: 'علي يحيى الشامي',
+        driverPhone: '777654321',
+        supervisorName: 'أ. هدى العبسي',
+        plateNumber: 'أ/28910',
+        capacity: 24,
+        monthlyFee: 9000,
+        morningTime: '06:40',
+        afternoonTime: '13:20',
+        stops: ['جولة حدة', 'شارع الأصبحي', 'حي بيت بوس', 'بوابة المدرسة'],
+        assignments: [],
+        active: true,
+        updatedAt: new Date().toISOString().slice(0, 10),
+      },
+    ],
+    parentNotices: [],
     textbookSubjects,
     textbookCustody,
     archiveDocs,
@@ -1773,6 +1831,10 @@ function loadState(storageKey = STORAGE_KEY): AppState {
                 : base.examControl.committees,
             }
           : base.examControl,
+        communityBillingConfig: mergeCommunityBillingConfig(parsed.communityBillingConfig),
+        questionBank: Array.isArray(parsed.questionBank) ? parsed.questionBank : base.questionBank,
+        busRoutes: Array.isArray(parsed.busRoutes) ? parsed.busRoutes : base.busRoutes,
+        parentNotices: Array.isArray(parsed.parentNotices) ? parsed.parentNotices : base.parentNotices,
       };
     }
   } catch {
@@ -4216,6 +4278,391 @@ class UnifiedSchoolStore {
       );
     });
     return { ok: true };
+  }
+
+  // --- Community Contribution Monthly Billing ---
+  saveCommunityBillingConfig(next: CommunityBillingConfig, auditNote = 'تحديث قواعد وتسعير المساهمة المجتمعية الشهرية') {
+    const normalized = mergeCommunityBillingConfig(next);
+    this.update((draft) => {
+      draft.communityBillingConfig = normalized;
+      this.addAudit(
+        true,
+        'تحديث إعدادات المساهمة المجتمعية',
+        'قواعد الفوترة الشهرية',
+        '—',
+        `افتراضي: ${normalized.defaultMonthlyAmount.toLocaleString()} ${CURRENCY_SYMBOLS[normalized.currency]} · تلقائي: ${normalized.autoBillEnabled ? `مفعّل (يوم ${normalized.billingDay})` : 'موقف'}`,
+        auditNote
+      );
+    });
+  }
+
+  setCommunityStudentOverride(studentId: string, override: CommunityStudentOverride | null) {
+    const st = this.state.students.find((x) => x.id === studentId);
+    this.update((draft) => {
+      const cfg = mergeCommunityBillingConfig(draft.communityBillingConfig);
+      if (!override) {
+        delete cfg.studentOverrides[studentId];
+      } else {
+        cfg.studentOverrides[studentId] = {
+          studentId,
+          mode: override.mode,
+          value: Math.max(0, Number(override.value) || 0),
+          reason: (override.reason || '').trim().slice(0, 140),
+          ...(override.classScope ? { classScope: override.classScope } : {}),
+        };
+      }
+      draft.communityBillingConfig = cfg;
+      this.addAudit(
+        true,
+        override ? 'تخصيص إعفاء/تخفيض مساهمة لطالب' : 'إزالة تخصيص مساهمة طالب',
+        st?.name || studentId,
+        '—',
+        override ? `${override.mode} (${override.value})` : 'العودة للقاعدة الافتراضية',
+        override?.reason || 'شاشة المساهمة الشهرية'
+      );
+    });
+  }
+
+  applyCommunityBillingBatch(params: {
+    period: string;
+    classCodes?: string[];
+    installmentsCount?: 1 | 2;
+    label?: string;
+    billDate?: string;
+    isAuto?: boolean;
+  }): {
+    ok: boolean;
+    period: string;
+    billedCount: number;
+    skippedCount: number;
+    grossTotal: number;
+    discountTotal: number;
+    netTotal: number;
+    error?: string;
+  } {
+    const period = params.period.trim();
+    if (!/^\d{4}-\d{2}$/.test(period)) {
+      return { ok: false, period, billedCount: 0, skippedCount: 0, grossTotal: 0, discountTotal: 0, netTotal: 0, error: 'صيغة الشهر غير صالحة (YYYY-MM)' };
+    }
+
+    const cfg = mergeCommunityBillingConfig(this.state.communityBillingConfig);
+    const preview = previewBatchCommunityBilling({
+      students: this.state.students,
+      classes: this.state.classes,
+      financeAccounts: this.state.financeAccounts,
+      config: cfg,
+      period,
+      classCodes: params.classCodes,
+    });
+
+    const billDate = params.billDate || new Date().toISOString().slice(0, 10);
+    const installmentsCount = params.installmentsCount ?? cfg.installmentsCount;
+    const label = (params.label || cfg.defaultLabel || 'المساهمة المجتمعية الشهرية').trim().slice(0, 120);
+    const batchId = `MCB-${period}-${Date.now()}`;
+    const scopeLabel =
+      params.classCodes && params.classCodes.length > 0
+        ? params.classCodes.join('، ')
+        : 'جميع الفصول النشطة';
+
+    let billedCount = 0;
+
+    this.update((draft) => {
+      const nextCfg = mergeCommunityBillingConfig(draft.communityBillingConfig);
+      for (const row of preview.rows) {
+        if (row.alreadyBilled) continue;
+        const newEntries = buildMonthlyBillingEntries({
+          row,
+          period,
+          billDate,
+          batchId,
+          label,
+          installmentsCount,
+          idSeed: `${period}-${row.studentId}-${Date.now().toString(36)}`,
+        });
+        if (!newEntries.length) continue;
+        let acc = draft.financeAccounts.find(
+          (a) => a.studentId === row.studentId && a.currency === nextCfg.currency
+        );
+        if (!acc) {
+          acc = {
+            studentId: row.studentId,
+            currency: nextCfg.currency,
+            installments: installmentsCount === 2 ? `قسطان (${period})` : `دفعة شهرية (${period})`,
+            entries: [],
+          };
+          draft.financeAccounts.push(acc);
+        } else {
+          acc.installments = `آخر استحقاق: ${period}`;
+        }
+        acc.entries.push(...newEntries);
+        billedCount++;
+      }
+
+      if (billedCount > 0 || params.isAuto) {
+        if (params.isAuto) {
+          nextCfg.lastAutoBilledPeriod = period;
+        }
+        if (billedCount > 0) {
+          nextCfg.billedHistory.unshift({
+            id: batchId,
+            period,
+            date: billDate,
+            scopeLabel,
+            currency: nextCfg.currency,
+            billedCount,
+            skippedCount: preview.alreadyBilledCount,
+            grossTotal: preview.grossTotal,
+            discountTotal: preview.discountTotal,
+            netTotal: preview.netTotal,
+            isAuto: Boolean(params.isAuto),
+          });
+          nextCfg.billedHistory = nextCfg.billedHistory.slice(0, 60);
+        }
+        draft.communityBillingConfig = nextCfg;
+      }
+
+      if (billedCount > 0) {
+        this.addAudit(
+          true,
+          params.isAuto ? 'توليد تلقائي للمساهمة المجتمعية الشهرية' : 'إصدار دفعة المساهمة المجتمعية الشهرية',
+          scopeLabel,
+          `شهر ${period}`,
+          `${billedCount} طالب · صافي ${preview.netTotal.toLocaleString()} ${CURRENCY_SYMBOLS[nextCfg.currency]}`,
+          `تخطي ${preview.alreadyBilledCount} مفوتر مسبقاً · خصومات وإعفاءات ${preview.discountTotal.toLocaleString()}`
+        );
+      }
+    });
+
+    return {
+      ok: true,
+      period,
+      billedCount,
+      skippedCount: preview.alreadyBilledCount,
+      grossTotal: preview.grossTotal,
+      discountTotal: preview.discountTotal,
+      netTotal: preview.netTotal,
+    };
+  }
+
+  maybeRunAutoCommunityBilling(): { ran: boolean; period?: string; billedCount?: number } {
+    if (this.state.currentRole !== 'principal' && this.state.currentRole !== 'accountant') {
+      return { ran: false };
+    }
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const cfg = mergeCommunityBillingConfig(this.state.communityBillingConfig);
+    const check = shouldRunAutoMonthlyBilling(cfg, todayIso);
+    if (!check.due) return { ran: false };
+    const res = this.applyCommunityBillingBatch({
+      period: check.period,
+      billDate: todayIso,
+      isAuto: true,
+    });
+    return { ran: true, period: check.period, billedCount: res.billedCount };
+  }
+
+  /* ==================== Gradebook Quick Cell Setter ==================== */
+  setGradebookCell(studentId: string, colKey: string, value: number | '', subjectKey?: string): void {
+    this.update((draft) => {
+      const sk = subjectKey || draft.gradebookSchemaKey;
+      let row = draft.gradebookRows.find((r) => r.studentId === studentId);
+      if (!row) {
+        row = { studentId, prevWritten: 0, scores: {}, history: {} };
+        draft.gradebookRows.push(row);
+      }
+      if (!row.scores[sk]) row.scores[sk] = {};
+      row.scores[sk][colKey] = value;
+      row.history[`${sk}.${colKey}`] = new Date().toISOString().slice(0, 10);
+    });
+  }
+
+  /* ==================== School Logo & Exam Paper Clone / Question Bank ==================== */
+  setSchoolLogo(logoDataUrl: string | undefined): void {
+    this.update((draft) => {
+      draft.letterhead = { ...draft.letterhead, logoDataUrl: logoDataUrl || undefined };
+      this.addAudit(false, 'تحديث شعار المدرسة للطباعة', draft.letterhead.school, '—', logoDataUrl ? 'شعار مخصص' : 'شعار افتراضي', 'تخصيص ترويسة الاختبارات');
+    });
+  }
+
+  duplicateExamPaper(
+    paperId: string,
+    overrides: { title: string; gradeLevelId: string; subjectKey: string; termLabel?: string; sectionLabel?: string }
+  ): { ok: boolean; paper?: ExamPaper; error?: string } {
+    const src = this.state.examPapers.find((p) => p.id === paperId);
+    if (!src) return { ok: false, error: 'ورقة الاختبار غير موجودة.' };
+    const cleanTitle = overrides.title.trim();
+    if (cleanTitle.length < 3) return { ok: false, error: 'أدخل عنواناً واضحاً للنسخة الجديدة.' };
+    const now = new Date().toISOString().slice(0, 10);
+    const cloned: ExamPaper = {
+      ...src,
+      id: `EX-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      title: cleanTitle,
+      gradeLevelId: overrides.gradeLevelId || src.gradeLevelId,
+      subjectKey: overrides.subjectKey || src.subjectKey,
+      termLabel: overrides.termLabel?.trim() || src.termLabel,
+      sectionLabel: overrides.sectionLabel?.trim() ?? src.sectionLabel,
+      status: 'draft',
+      submittedAt: undefined,
+      reviewedAt: undefined,
+      reviewerNote: undefined,
+      questions: src.questions.map((q, idx) => ({
+        ...q,
+        id: `Q-${Date.now()}-${idx}-${Math.floor(Math.random() * 1000)}`,
+        options: q.options ? [...q.options] : undefined,
+        matchingPairs: q.matchingPairs ? q.matchingPairs.map((p) => ({ ...p })) : undefined,
+        blanksAnswers: q.blanksAnswers ? [...q.blanksAnswers] : undefined,
+      })),
+      updatedAt: now,
+    };
+    this.update((draft) => {
+      draft.examPapers.unshift(cloned);
+      this.addAudit(false, 'نسخ ورقة اختبار', cloned.title, src.title, 'مسودة جديدة', 'منشئ الاختبارات');
+    });
+    return { ok: true, paper: cloned };
+  }
+
+  upsertQuestionBankItem(item: QuestionBankItem): { ok: boolean; error?: string } {
+    if (!item.prompt.trim() && item.type !== 'matching') {
+      return { ok: false, error: 'أدخل نص السؤال قبل حفظه في بنك الأسئلة.' };
+    }
+    this.update((draft) => {
+      if (!Array.isArray(draft.questionBank)) draft.questionBank = [];
+      const idx = draft.questionBank.findIndex((q) => q.id === item.id);
+      if (idx >= 0) draft.questionBank[idx] = { ...item };
+      else draft.questionBank.unshift({ ...item });
+    });
+    return { ok: true };
+  }
+
+  deleteQuestionBankItem(id: string): void {
+    this.update((draft) => {
+      draft.questionBank = (draft.questionBank || []).filter((q) => q.id !== id);
+    });
+  }
+
+  /* ==================== Parent Communications Log ==================== */
+  logParentNotice(notice: Omit<ParentNoticeRecord, 'id' | 'createdAt'>): ParentNoticeRecord {
+    const rec: ParentNoticeRecord = {
+      ...notice,
+      id: `PN-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      createdAt: new Date().toISOString(),
+    };
+    this.update((draft) => {
+      if (!Array.isArray(draft.parentNotices)) draft.parentNotices = [];
+      draft.parentNotices.unshift(rec);
+      if (draft.parentNotices.length > 500) {
+        draft.parentNotices = draft.parentNotices.slice(0, 500);
+      }
+    });
+    return rec;
+  }
+
+  deleteParentNotice(id: string): void {
+    this.update((draft) => {
+      draft.parentNotices = (draft.parentNotices || []).filter((n) => n.id !== id);
+    });
+  }
+
+  /* ==================== School Transport & Bus Billing ==================== */
+  upsertBusRoute(route: BusRouteRecord): { ok: boolean; error?: string } {
+    if (!route.routeName.trim() || !route.busCode.trim()) {
+      return { ok: false, error: 'أدخل رمز الحافلة واسم خط السير.' };
+    }
+    const next: BusRouteRecord = { ...route, updatedAt: new Date().toISOString().slice(0, 10) };
+    this.update((draft) => {
+      if (!Array.isArray(draft.busRoutes)) draft.busRoutes = [];
+      const idx = draft.busRoutes.findIndex((r) => r.id === next.id);
+      if (idx >= 0) draft.busRoutes[idx] = next;
+      else draft.busRoutes.push(next);
+      this.addAudit(false, 'تحديث مسار حافلة مدرسية', `${next.busCode} · ${next.routeName}`, '—', `سعة ${next.capacity}`, 'النقل المدرسي');
+    });
+    return { ok: true };
+  }
+
+  deleteBusRoute(routeId: string): void {
+    this.update((draft) => {
+      draft.busRoutes = (draft.busRoutes || []).filter((r) => r.id !== routeId);
+    });
+  }
+
+  assignStudentToBus(routeId: string, assignment: BusStudentAssignment): { ok: boolean; error?: string } {
+    const route = (this.state.busRoutes || []).find((r) => r.id === routeId);
+    if (!route) return { ok: false, error: 'مسار الحافلة غير موجود.' };
+    const existing = route.assignments.find((a) => a.studentId === assignment.studentId);
+    const activeCount = route.assignments.filter((a) => a.active && a.studentId !== assignment.studentId).length;
+    if (assignment.active && !existing && activeCount >= route.capacity) {
+      return { ok: false, error: `الحافلة ممتلئة (${route.capacity} مقعداً).` };
+    }
+    this.update((draft) => {
+      // Remove student from other routes to guarantee single active bus per student
+      for (const r of draft.busRoutes || []) {
+        if (r.id === routeId) {
+          const i = r.assignments.findIndex((a) => a.studentId === assignment.studentId);
+          if (i >= 0) r.assignments[i] = { ...assignment };
+          else r.assignments.push({ ...assignment });
+          r.updatedAt = new Date().toISOString().slice(0, 10);
+        } else {
+          r.assignments = r.assignments.filter((a) => a.studentId !== assignment.studentId);
+        }
+      }
+    });
+    return { ok: true };
+  }
+
+  removeStudentFromBus(routeId: string, studentId: string): void {
+    this.update((draft) => {
+      const r = (draft.busRoutes || []).find((b) => b.id === routeId);
+      if (!r) return;
+      r.assignments = r.assignments.filter((a) => a.studentId !== studentId);
+      r.updatedAt = new Date().toISOString().slice(0, 10);
+    });
+  }
+
+  applyBusMonthlyBilling(period: string): { ok: boolean; billedCount: number; skippedCount: number; totalAmount: number; error?: string } {
+    if (!/^\d{4}-\d{2}$/.test(period)) {
+      return { ok: false, billedCount: 0, skippedCount: 0, totalAmount: 0, error: 'صيغة الشهر غير صالحة (YYYY-MM).' };
+    }
+    const preview = buildBusMonthlyBillingPreview({
+      routes: this.state.busRoutes || [],
+      students: this.state.students,
+      financeAccounts: this.state.financeAccounts,
+      period,
+    });
+    const toBill = preview.items.filter((i) => !i.alreadyBilled && i.amount > 0);
+    if (!toBill.length) {
+      return { ok: true, billedCount: 0, skippedCount: preview.skippedCount, totalAmount: 0 };
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    const batchId = `transport:${period}`;
+    this.update((draft) => {
+      const cur = draft.selectedCurrency || 'YER';
+      for (const item of toBill) {
+        let acc = draft.financeAccounts.find((a) => a.studentId === item.studentId);
+        if (!acc) {
+          acc = { studentId: item.studentId, currency: cur, installments: 'شهري', entries: [] };
+          draft.financeAccounts.push(acc);
+        }
+        acc.entries.push({
+          id: `ENT-BUS-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+          date: today,
+          desc: `رسوم النقل المدرسي (${item.busCode}) — ${period}`,
+          debit: item.amount,
+          credit: 0,
+          type: 'fee',
+          voided: false,
+          billingPeriod: period,
+          billingBatchId: batchId,
+        });
+      }
+      this.addAudit(
+        true,
+        'احتساب رسوم النقل المدرسي الشهرية',
+        `شهر ${period}`,
+        '—',
+        `${toBill.length} طالب · إجمالي ${preview.totalAmount.toLocaleString()} ${CURRENCY_SYMBOLS[cur]}`,
+        `تخطي ${preview.skippedCount} مفوتر مسبقاً`
+      );
+    });
+    return { ok: true, billedCount: toBill.length, skippedCount: preview.skippedCount, totalAmount: preview.totalAmount };
   }
 }
 

@@ -39,6 +39,7 @@ export const NAV_ITEMS: NavEntry[] = [
 
   { id: 'students', label: 'سجل الطلاب والصفوف', shortLabel: 'الطلاب', icon: 'students', group: 'شؤون الطلاب والقبول' },
   { id: 'attendance', label: 'حضور وغياب الطلاب', shortLabel: 'غياب الطلاب', icon: 'attendance', group: 'شؤون الطلاب والقبول' },
+  { id: 'parentComms', label: 'التواصل مع أولياء الأمور', shortLabel: 'أولياء الأمور', icon: 'wifi', group: 'شؤون الطلاب والقبول' },
   { id: 'archive', label: 'أرشيف المستندات والملفات', shortLabel: 'الأرشيف', icon: 'archive', group: 'شؤون الطلاب والقبول' },
 
   { id: 'gradesManagement', label: 'إدارة الصفوف والشعب والمواد', shortLabel: 'الصفوف والمواد', icon: 'textbooks', group: 'الشؤون الأكاديمية والمناهج' },
@@ -54,6 +55,7 @@ export const NAV_ITEMS: NavEntry[] = [
   { id: 'staff', label: 'دليل المدرسين والكادر', shortLabel: 'المدرسون', icon: 'staff', group: 'الكادر والمالية والموارد' },
   { id: 'staffAttendance', label: 'حضور وأداء المدرسين', shortLabel: 'أداء الكادر', icon: 'attendance', group: 'الكادر والمالية والموارد' },
   { id: 'finance', label: 'المساهمات والذمم المالية', shortLabel: 'المالية', icon: 'finance', group: 'الكادر والمالية والموارد' },
+  { id: 'transport', label: 'النقل المدرسي والحافلات', shortLabel: 'الحافلات', icon: 'timetable', group: 'الكادر والمالية والموارد' },
   { id: 'textbooks', label: 'مخزون وعُهد الكتب المدرسية', shortLabel: 'عُهد الكتب', icon: 'textbooks', group: 'الكادر والمالية والموارد' },
 
   { id: 'import', label: 'استيراد وتنظيف الإكسل', shortLabel: 'الإكسل', icon: 'import', group: 'الأدوات والحوكمة' },
@@ -67,12 +69,13 @@ export const TEACHER_NAV_ITEMS: NavEntry[] = [
   { id: 'curriculumRoadmap', label: 'خريطة المنهج 3D', shortLabel: 'المنهج', icon: 'timetable', group: 'الشؤون الأكاديمية والمناهج' },
   { id: 'subjectBooks', label: 'مراجع الكتب (PDF)', shortLabel: 'المراجع', icon: 'textbooks', group: 'الشؤون الأكاديمية والمناهج' },
   { id: 'attendance', label: 'حضور شعبي', shortLabel: 'الحضور', icon: 'attendance', group: 'شؤون الطلاب والقبول' },
+  { id: 'parentComms', label: 'أولياء الأمور', shortLabel: 'التواصل', icon: 'wifi', group: 'شؤون الطلاب والقبول' },
   { id: 'staffTimetable', label: 'جدولي ومراقبتي', shortLabel: 'جدولي', icon: 'timetable', group: 'الشؤون الأكاديمية والمناهج' },
   { id: 'reports', label: 'تقاريري الخاصة', shortLabel: 'تقاريري', icon: 'reports', group: 'الكنترول والاختبارات' },
 ];
 
 const MOBILE_PRIMARY_IDS: RouteId[] = ['dashboard', 'students', 'staff', 'finance'];
-const TEACHER_MOBILE_PRIMARY_IDS: RouteId[] = ['dashboard', 'gradebook', 'attendance', 'staffTimetable'];
+const TEACHER_MOBILE_PRIMARY_IDS: RouteId[] = ['dashboard', 'gradebook', 'teacherExamBuilder', 'attendance'];
 let omniboxFocusTimer: number | null = null;
 
 export function showToast(message: string) {

@@ -8,6 +8,7 @@ import {
 } from '../core/examLogic';
 import {
   buildOfficialHeaderHtml,
+  downloadPdfDocument,
   printHtmlDocument,
 } from '../core/printEngine';
 import { closeModal, openModal, showToast } from '../core/shell';
@@ -63,20 +64,20 @@ export function renderExamCommitteesPanel(
   }
 
   const stepperHtml = `
-    <div class="surface-card" style="gap: 12px;">
-      <div class="section-head">
+    <div class="surface-card" style="gap: 8px; padding: 10px 14px;">
+      <div class="section-head" style="flex-wrap: wrap; gap: 8px;">
         <div>
-          <h2 class="section-title">وحدة إدارة الاختبارات واللجان (التوزيع الآلي المانع للغش)</h2>
-          <div class="meta-line">
+          <h2 class="section-title">إدارة الاختبارات واللجان</h2>
+          <div class="compact-inline-summary tabular-nums">
             <span>${escapeHtml(ex.examTitle)}</span>
             <span class="meta-sep">·</span>
-            <span class="tabular-nums">القاعات المفعّلة: ${enabledRooms.length} (${totalExamSeats} مقعد تباعد)</span>
+            <span>القاعات: <strong>${enabledRooms.length}</strong> (${totalExamSeats} مقعد)</span>
             <span class="meta-sep">·</span>
-            <span class="tabular-nums">اللجان المعتمدة: ${ex.committees.length} (${ex.assignments.length} طالب موزع)</span>
+            <span>اللجان: <strong>${ex.committees.length}</strong> (${ex.assignments.length} طالب)</span>
           </div>
         </div>
         <button type="button" class="btn btn-sm" id="ex-sync-classes-btn">
-          ${icon('refresh', 14)}<span>استيراد الفصول (1–12) كقاعات</span>
+          ${icon('refresh', 14)}<span>استيراد الفصول كقاعات</span>
         </button>
       </div>
 
@@ -532,8 +533,8 @@ function renderStep4SeatsAndSecrets(isChief: boolean): string {
 
       ${
         isChief
-          ? `<div class="notice-banner notice-success">صلاحية رئيس الكنترول نشطة (${escapeHtml(s.currentRole === 'principal' ? 'المدير العام' : 'المشرف الأكاديمي')}): جدول ربط الجلوس بالرقم السري مفتوح للمراجعة والاعتماد.</div>`
-          : `<div class="notice-banner notice-danger" id="ex-secret-lock-banner">جدول الأرقام السرية محمي بصلاحية "رئيس الكنترول" فقط — لا يظهر اسم الطالب أو رقم جلوسه للمصحح عند رصد الدرجات.</div>`
+          ? `<div class="notice-banner notice-success" style="padding: 6px 10px; font-size: 0.78rem;">صلاحية رئيس الكنترول نشطة (${escapeHtml(s.currentRole === 'principal' ? 'المدير العام' : 'المشرف الأكاديمي')}): جدول الأرقام السرية مفتوح للمراجعة والاعتماد.</div>`
+          : `<div class="notice-banner notice-danger" id="ex-secret-lock-banner" style="padding: 6px 10px; font-size: 0.78rem;">جدول الأرقام السرية محمي بصلاحية "رئيس الكنترول" فقط.</div>`
       }
 
       <div class="table-wrap">
@@ -790,12 +791,15 @@ function renderStep5Outputs(isChief: boolean): string {
 
   return `
     <section class="surface-card">
-      <div class="section-head">
+      <div class="section-head" style="flex-wrap: wrap; gap: 8px;">
         <div>
-          <h3 class="section-title">الخطوة 5: المخرجات التلقائية الجاهزة للطباعة بعد اعتماد التوزيع</h3>
-          <div class="meta-line">اختر المخرج الرسمي المطلوب أو صفِّ حسب لجنة معينة ثم اطبع مباشرة.</div>
+          <h3 class="section-title">الخطوة 5: المخرجات التلقائية للطباعة</h3>
+          <div class="meta-line">اختر المخرج الرسمي واللجنة ثم اطبع أو حمّل ملف PDF مباشرة.</div>
         </div>
-        <button type="button" class="btn btn-primary" id="ex-print-output-btn">${icon('print', 15)}<span>طباعة / تصدير PDF</span></button>
+        <div class="toolbar-group">
+          <button type="button" class="btn btn-sm" id="ex-pdf-output-btn">${icon('import', 14)}<span>تحميل PDF</span></button>
+          <button type="button" class="btn btn-sm btn-primary" id="ex-print-output-btn">${icon('print', 14)}<span>طباعة</span></button>
+        </div>
       </div>
 
       <div class="toolbar" style="align-items: flex-end;">
@@ -1025,7 +1029,7 @@ function wireStep2Events(onRefreshParent: () => void) {
         shiftLabel: (document.getElementById('ex-np-shift') as HTMLInputElement).value,
         startTime: (document.getElementById('ex-np-start') as HTMLInputElement).value,
         endTime: (document.getElementById('ex-np-end') as HTMLInputElement).value,
-        examDate: '2026-12-28',
+        examDate: new Date().toISOString().slice(0, 10),
       });
       if (!res.ok) {
         showToast(res.error || 'تعذر حفظ الفترة');
@@ -1299,7 +1303,7 @@ function wireStep5Events(onRefreshParent: () => void) {
     onRefreshParent();
   });
 
-  document.getElementById('ex-print-output-btn')?.addEventListener('click', () => {
+  const buildStep5Doc = () => {
     const area = document.getElementById('ex-printable-area');
     const outputTitles: Record<ExamOutputKind, string> = {
       call_sheet: 'كشف المناداة والتوقيع للجان الاختبارات',
@@ -1307,7 +1311,8 @@ function wireStep5Events(onRefreshParent: () => void) {
       secrets_sheet: 'كشف الأرقام السرية (للكنتـرول فقط)',
       general_guide: 'الدليل العام لتوزيع اللجان والقاعات',
     };
-    const orientation = activeOutputKind === 'general_guide' || activeOutputKind === 'secrets_sheet' ? 'landscape' : 'portrait';
+    const orientation: 'portrait' | 'landscape' =
+      activeOutputKind === 'general_guide' || activeOutputKind === 'secrets_sheet' ? 'landscape' : 'portrait';
     const bodyHtml = area
       ? `
         ${buildOfficialHeaderHtml({
@@ -1319,13 +1324,30 @@ function wireStep5Events(onRefreshParent: () => void) {
         ${area.innerHTML}
       `
       : `<div style="padding:20px;text-align:center;">لا توجد بيانات معروضة للطباعة حالياً.</div>`;
+    return { title: outputTitles[activeOutputKind], bodyHtml, orientation };
+  };
+
+  document.getElementById('ex-print-output-btn')?.addEventListener('click', () => {
+    const { title, bodyHtml, orientation } = buildStep5Doc();
     const printed = printHtmlDocument({
-      title: outputTitles[activeOutputKind],
+      title,
       bodyHtml,
       paperSize: 'A4',
       orientation,
       marginMm: 8,
     });
-    showToast(printed ? `تم إرسال (${outputTitles[activeOutputKind]}) للطباعة الفعلية` : 'تعذر فتح نافذة الطباعة');
+    showToast(printed ? `تم تجهيز (${title}) وفتح نافذة الطباعة` : 'تعذر فتح نافذة الطباعة');
+  });
+
+  document.getElementById('ex-pdf-output-btn')?.addEventListener('click', async () => {
+    const { title, bodyHtml, orientation } = buildStep5Doc();
+    const ok = await downloadPdfDocument(`لجان_${activeOutputKind}.pdf`, {
+      title,
+      bodyHtml,
+      paperSize: 'A4',
+      orientation,
+      marginMm: 8,
+    });
+    showToast(ok ? `تم تنزيل (${title}) بصيغة PDF` : 'تعذر إنشاء ملف PDF');
   });
 }

@@ -24,6 +24,9 @@ import { formatArabicMonthLabel } from '../core/reportsLogic';
 import { closeModal, openModal, showToast } from '../core/shell';
 import { isStaffTeacher } from '../core/staffProfileLogic';
 import { store } from '../core/store';
+import { registerViewCleanup } from '../core/viewLifecycle';
+
+let activeMenuCleanup: (() => void) | null = null;
 
 const PRINT_PREFS_STORAGE_KEY = 'ys_official_print_prefs_v1';
 
@@ -59,7 +62,7 @@ let selectedTeacherId = '';
 let showSecret = true;
 let showSeal = true;
 let excludeIsolated = true;
-let settingsOpen = true;
+let settingsOpen = false;
 let previewZoom: PreviewZoomMode = 'fit';
 let sortBy: 'default' | 'alpha' | 'seat' | 'total_desc' = 'default';
 let maxRecords = 0; // 0 = all
@@ -235,8 +238,8 @@ export function renderOfficialTemplatesWorkspace(host: HTMLElement) {
   host.innerHTML = `
     <div class="ot-studio">
       <!-- 1. Compact Linked Group & Template Dropdowns -->
-      <section class="surface-card ot-picker-card ys-no-print" style="padding: 12px 16px;">
-        <div class="toolbar" style="align-items: flex-end; gap: 12px;">
+      <section class="surface-card ot-picker-card ys-no-print" style="padding: 10px 14px;">
+        <div class="toolbar" style="align-items: flex-end; gap: 8px;">
           <div class="toolbar-group" style="flex: 1; min-width: 240px; flex-wrap: wrap;">
             <div class="form-field" style="min-width: 220px;">
               <label for="ot-group-select">مجموعة القوالب الرسمية</label>
@@ -293,16 +296,24 @@ export function renderOfficialTemplatesWorkspace(host: HTMLElement) {
           </div>
 
           <div class="ot-command-actions">
-            <button type="button" class="btn" id="ot-toggle-settings" aria-expanded="${settingsOpen}">
-              <span>${settingsOpen ? 'إخفاء الإعدادات' : 'تعديل الإعدادات'}</span>
+            <button type="button" class="btn btn-sm" id="ot-toggle-settings" aria-expanded="${settingsOpen}">
+              <span>${settingsOpen ? 'إخفاء الإعدادات' : 'إعدادات الطباعة'}</span>
             </button>
-            <button type="button" class="btn" id="ot-html-btn">تنزيل HTML</button>
-            <button type="button" class="btn" id="ot-csv-btn">تصدير Excel CSV</button>
-            <button type="button" class="btn" id="ot-pdf-btn" ${activeManualIds && activeManualIds.length === 0 ? 'disabled' : ''}>تحميل PDF</button>
-            <button type="button" class="btn btn-primary" id="ot-print-btn" ${activeManualIds && activeManualIds.length === 0 ? 'disabled' : ''}>
-              ${icon('print', 15)}
+            <button type="button" class="btn btn-sm" id="ot-pdf-btn" ${activeManualIds && activeManualIds.length === 0 ? 'disabled' : ''}>${icon('import', 14)}<span>تحميل PDF</span></button>
+            <button type="button" class="btn btn-sm btn-primary" id="ot-print-btn" ${activeManualIds && activeManualIds.length === 0 ? 'disabled' : ''}>
+              ${icon('print', 14)}
               <span>طباعة (${totalPrintSheets} ص${copiesCount > 1 ? ` · ${copiesCount}×` : ''})</span>
             </button>
+            <div class="stu-more-wrap">
+              <button type="button" class="btn btn-sm" id="ot-more-btn" aria-haspopup="true" aria-expanded="false">
+                <span>المزيد</span>
+                ${icon('chevronDown', 13)}
+              </button>
+              <div class="stu-more-menu" id="ot-more-menu" role="menu">
+                <button type="button" class="stu-more-item" id="ot-csv-btn" role="menuitem">${icon('import', 14)}<span>تصدير Excel CSV</span></button>
+                <button type="button" class="stu-more-item" id="ot-html-btn" role="menuitem">${icon('reports', 14)}<span>تنزيل نسخة HTML</span></button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -684,6 +695,44 @@ export function renderOfficialTemplatesWorkspace(host: HTMLElement) {
 
   // Fit preview gracefully on next animation frame
   window.requestAnimationFrame(() => applyPreviewScale());
+
+  // More dropdown cleanup & toggle
+  if (activeMenuCleanup) {
+    activeMenuCleanup();
+    activeMenuCleanup = null;
+  }
+  const moreBtn = document.getElementById('ot-more-btn');
+  const moreMenu = document.getElementById('ot-more-menu');
+  const closeMoreMenu = () => {
+    moreMenu?.classList.remove('open');
+    moreBtn?.setAttribute('aria-expanded', 'false');
+  };
+  moreBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const willOpen = !moreMenu?.classList.contains('open');
+    moreMenu?.classList.toggle('open', willOpen);
+    moreBtn.setAttribute('aria-expanded', String(willOpen));
+  });
+  const onDocClick = (e: MouseEvent) => {
+    const target = e.target as Node | null;
+    if (!moreMenu?.contains(target) && !moreBtn?.contains(target)) {
+      closeMoreMenu();
+    }
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') closeMoreMenu();
+  };
+  document.addEventListener('click', onDocClick);
+  document.addEventListener('keydown', onKeyDown);
+  const unregister = registerViewCleanup(() => {
+    document.removeEventListener('click', onDocClick);
+    document.removeEventListener('keydown', onKeyDown);
+  });
+  activeMenuCleanup = () => {
+    document.removeEventListener('click', onDocClick);
+    document.removeEventListener('keydown', onKeyDown);
+    unregister();
+  };
 
   // Wire group & template dropdowns
   document.getElementById('ot-group-select')?.addEventListener('change', (e) => {
@@ -1067,6 +1116,7 @@ export function renderOfficialTemplatesWorkspace(host: HTMLElement) {
 
   // Real CSV Export
   document.getElementById('ot-csv-btn')?.addEventListener('click', () => {
+    closeMoreMenu();
     downloadCsvExcel(`${spec.id}.csv`, doc.csvHeaders, doc.csvRows);
     const isSensitive = hasSecretToggle && showSecret;
     store.update((draft) => {
@@ -1094,6 +1144,7 @@ export function renderOfficialTemplatesWorkspace(host: HTMLElement) {
 
   // Real Standalone HTML Download (honors copiesCount)
   document.getElementById('ot-html-btn')?.addEventListener('click', () => {
+    closeMoreMenu();
     const expandedBody =
       copiesCount > 1
         ? Array.from({ length: copiesCount }, () => doc.bodyHtml).join('<div class="ot-page-break"></div>')

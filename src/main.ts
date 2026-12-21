@@ -40,6 +40,8 @@ import { renderTeacherExamBuilderView } from './views/teacherExamBuilderView';
 import { renderTeacherReportsView } from './views/teacherReportsView';
 import { renderTeacherScheduleView } from './views/teacherScheduleView';
 import { renderTextbooksView } from './views/textbooksView';
+import { renderParentCommsView } from './views/parentCommsView';
+import { renderTransportView } from './views/transportView';
 
 const VIEW_RENDERERS: Record<RouteId, (container: HTMLElement) => void> = {
   dashboard: renderDashboardView,
@@ -62,6 +64,8 @@ const VIEW_RENDERERS: Record<RouteId, (container: HTMLElement) => void> = {
   audit: renderAuditView,
   studentProfile: renderStudentProfileView,
   staffProfile: renderStaffProfileView,
+  parentComms: renderParentCommsView,
+  transport: renderTransportView,
 };
 
 const TEACHER_ALLOWED_ROUTES: RouteId[] = [
@@ -71,6 +75,7 @@ const TEACHER_ALLOWED_ROUTES: RouteId[] = [
   'curriculumRoadmap',
   'subjectBooks',
   'attendance',
+  'parentComms',
   'staffTimetable',
   'reports',
   'studentProfile',

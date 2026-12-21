@@ -40,6 +40,7 @@ import {
 } from '../core/reportsLogic';
 import { closeModal, openModal, showToast } from '../core/shell';
 import { store } from '../core/store';
+import { registerViewCleanup } from '../core/viewLifecycle';
 import { renderAnnualSheetWorkspace } from './annualSheetPanel';
 import { renderCertOverlayWorkspace } from './certOverlayPanel';
 import { renderOfficialTemplatesWorkspace } from './officialTemplatesPanel';
@@ -117,6 +118,8 @@ let showPhoto = false;
 let excludeIso = true;
 let showSeal = true;
 let layoutOverride: 'portrait' | 'landscape' = 'landscape';
+let reportSettingsOpen = false;
+let activeReportMenuCleanup: (() => void) | null = null;
 
 function renderReportDatasetTableHtml(ds: ReportDataset): string {
   const summaryHtml = ds.summaryPairs.length
@@ -576,8 +579,8 @@ export function renderReportsView(container: HTMLElement) {
 
   container.innerHTML = `
     <!-- Compact Linked Dropdowns for Report Category & Template -->
-    <section class="surface-card ys-no-print" style="padding: 12px 16px;">
-      <div class="toolbar" style="align-items: flex-end;">
+    <section class="surface-card ys-no-print" style="padding: 10px 14px;">
+      <div class="toolbar" style="align-items: flex-end; gap: 8px;">
         <div class="toolbar-group" style="flex: 1; min-width: 240px; flex-wrap: wrap;">
           <div class="form-field" style="min-width: 210px;">
             <label for="rep-cat-select">فئة التقرير الرسمي</label>
@@ -606,7 +609,10 @@ export function renderReportsView(container: HTMLElement) {
                 </div>`
           }
         </div>
-        <button type="button" class="btn btn-sm btn-primary" id="rep-letterhead-btn">إدارة الترويسة الرسمية</button>
+        <div class="toolbar-group" style="gap: 6px; flex-wrap: nowrap;">
+          <button type="button" class="btn btn-sm" id="rep-history-btn">${icon('archive', 14)}<span>الأرشيف (${s.reportHistory.length})</span></button>
+          <button type="button" class="btn btn-sm btn-primary" id="rep-letterhead-btn">إدارة الترويسة</button>
+        </div>
       </div>
     </section>
 
@@ -620,178 +626,190 @@ export function renderReportsView(container: HTMLElement) {
             ? `<div id="rep-cert-overlay-host" style="display: flex; flex-direction: column; gap: 16px;"></div>`
             : tpl.id === 'c7'
               ? `<div id="rep-annual-sheet-host" style="display: flex; flex-direction: column; gap: 16px;"></div>`
-              : `<section class="bento-2col" style="grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.75fr);">
-      <aside class="surface-card">
-        <h2 class="section-title">${tpl.cat === 'staff' ? 'إعدادات تقرير المدرسين والكادر' : 'إعدادات التقرير والفرز والخصوصية'}</h2>
-
-        ${
-          tpl.cat === 'staff'
-            ? `
-          <div class="notice-banner notice-info">
-            <div>
-              <strong>قسم شؤون المدرسين والكادر</strong>
-              <div class="meta-line"><span>يعرض هذا التقرير بيانات المعلمين والموظفين فقط (${s.staff.length} سجل) بمعزل عن كشوف الطلاب.</span></div>
-            </div>
-          </div>
-          <div class="form-grid">
-            <div class="form-field">
-              <label for="rep-lock">حالة الاعتماد</label>
-              <select id="rep-lock" class="ctrl">
-                <option value="auto" ${lockMode === 'auto' ? 'selected' : ''}>تلقائي</option>
-                <option value="draft" ${lockMode === 'draft' ? 'selected' : ''}>مسودة للمراجعة</option>
-                <option value="official" ${lockMode === 'official' ? 'selected' : ''}>معتمد رسمياً + QR</option>
-              </select>
-            </div>
-            <div class="form-field">
-              <label for="rep-layout">اتجاه الورق</label>
-              <select id="rep-layout" class="ctrl">
-                <option value="portrait" ${layoutOverride === 'portrait' ? 'selected' : ''}>A4 عمودي</option>
-                <option value="landscape" ${layoutOverride === 'landscape' ? 'selected' : ''}>A4 / A3 أفقي</option>
-              </select>
-            </div>
-          </div>
-          <div class="divided-list" style="font-size: var(--text-xs); font-weight: 700;">
-            <label class="divided-row" style="justify-content: flex-start; gap: 8px; cursor: pointer;">
-              <input type="checkbox" id="rep-tg-seal" ${showSeal ? 'checked' : ''} />
-              تضمين الختم الرسمي والتوقيعات
-            </label>
-          </div>
-          <div style="display: flex; flex-direction: column; gap: 8px;">
-            <button type="button" class="btn btn-primary" id="rep-export-pdf">${icon('print', 15)}<span>تصدير / طباعة PDF معتمد</span></button>
-            <button type="button" class="btn btn-success" id="rep-export-excel">تصدير بيانات Excel (CSV UTF-8)</button>
-            <button type="button" class="btn" id="rep-share-btn">تنزيل نسخة HTML للطباعة والمشاركة</button>
-          </div>
-        `
-            : `
-          <div class="form-grid">
-            <div class="form-field">
-              <label for="rep-section-mode">نطاق الشعب والفصول</label>
-              <select id="rep-section-mode" class="ctrl">
-                <option value="all" ${sectionMode === 'all' ? 'selected' : ''}>كل الصفوف والشعب</option>
-                <option value="single" ${sectionMode === 'single' ? 'selected' : ''}>شعبة واحدة محددة</option>
-                <option value="letter" ${sectionMode === 'letter' ? 'selected' : ''}>حسب الشعبة (أ / ب)</option>
-              </select>
-            </div>
-            ${sectionDetailControl}
-          </div>
-
-          <div class="form-grid">
-            <div class="form-field">
-              <label for="rep-gender">فصل النوع (الذكور / الإناث)</label>
-              <select id="rep-gender" class="ctrl">
-                <option value="split" ${genderMode === 'split' ? 'selected' : ''}>فصل الذكور والإناث</option>
-                <option value="boys" ${genderMode === 'boys' ? 'selected' : ''}>الذكور فقط (بنين)</option>
-                <option value="girls" ${genderMode === 'girls' ? 'selected' : ''}>الإناث فقط (بنات)</option>
-                <option value="all" ${genderMode === 'all' ? 'selected' : ''}>مختلط (الكل معاً)</option>
-              </select>
-            </div>
-            <div class="form-field">
-              <label for="rep-result">حالة النتيجة (الناجح / الراسب)</label>
-              <select id="rep-result" class="ctrl">
-                <option value="all" ${resultFilter === 'all' ? 'selected' : ''}>الناجح والراسب</option>
-                <option value="pass" ${resultFilter === 'pass' ? 'selected' : ''}>الناجحون فقط</option>
-                <option value="fail" ${resultFilter === 'fail' ? 'selected' : ''}>الراسبون فقط</option>
-              </select>
-            </div>
-          </div>
-
-          ${
-            sectionMode !== 'all'
-              ? `
-            <div class="form-field">
-              <label for="rep-term">الفترة الدراسية</label>
-              <select id="rep-term" class="ctrl">
-                ${termOptions
-                  .map(
-                    (opt) =>
-                      `<option value="${escapeHtml(opt.value)}" ${filterTerm === opt.value || (opt.value.includes('نصف') && filterTerm.includes('نصف')) || (opt.value.includes('الثاني') && filterTerm.includes('الثاني')) || (opt.value.includes('آخر') && filterTerm.includes('آخر')) ? 'selected' : ''}>${escapeHtml(opt.label)}</option>`
-                  )
-                  .join('')}
-              </select>
-            </div>
-          `
-              : ''
-          }
-
-          <div class="form-grid">
-            <div class="form-field">
-              <label for="rep-lock">حالة اعتماد الكنترول</label>
-              <select id="rep-lock" class="ctrl">
-                <option value="auto" ${lockMode === 'auto' ? 'selected' : ''}>تلقائي (${s.controlLockLevel >= 2 ? 'مقفل' : 'مسودة'})</option>
-                <option value="draft" ${lockMode === 'draft' ? 'selected' : ''}>مسودة للمراجعة</option>
-                <option value="official" ${lockMode === 'official' ? 'selected' : ''}>معتمد رسمياً + QR</option>
-              </select>
-            </div>
-            <div class="form-field">
-              <label for="rep-layout">اتجاه الورق</label>
-              <select id="rep-layout" class="ctrl">
-                <option value="portrait" ${layoutOverride === 'portrait' ? 'selected' : ''}>A4 عمودي</option>
-                <option value="landscape" ${layoutOverride === 'landscape' ? 'selected' : ''}>A4 / A3 أفقي</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="divided-list" style="font-size: var(--text-xs); font-weight: 700;">
-            <label class="divided-row" style="justify-content: flex-start; gap: 8px; cursor: pointer;">
-              <input type="checkbox" id="rep-tg-groupby" ${groupBySection ? 'checked' : ''} />
-              فصل كل شعبة في جدول مستقل (الذكور لحالهم للشعب)
-            </label>
-            ${
-              allowSecretColumn && tpl.cat === 'control'
-                ? `<label class="divided-row" style="justify-content: flex-start; gap: 8px; cursor: pointer;">
-                    <input type="checkbox" id="rep-tg-secret" ${showSecret ? 'checked' : ''} />
-                    إظهار الرقم السري (حساس - يُوثق بالتدقيق)
-                  </label>`
-                : ''
-            }
-            <label class="divided-row" style="justify-content: flex-start; gap: 8px; cursor: pointer;">
-              <input type="checkbox" id="rep-tg-rank" ${showRank ? 'checked' : ''} />
-              إظهار ترتيب الطالب بجانب النتيجة
-            </label>
-            <label class="divided-row" style="justify-content: flex-start; gap: 8px; cursor: pointer;">
-              <input type="checkbox" id="rep-tg-photo" ${showPhoto ? 'checked' : ''} />
-              إظهار عمود صورة الطالب
-            </label>
-            <label class="divided-row" style="justify-content: flex-start; gap: 8px; cursor: pointer;">
-              <input type="checkbox" id="rep-tg-iso" ${excludeIso ? 'checked' : ''} />
-              استبعاد المنقولين والمستبعدين تلقائياً
-            </label>
-            <label class="divided-row" style="justify-content: flex-start; gap: 8px; cursor: pointer;">
-              <input type="checkbox" id="rep-tg-seal" ${showSeal ? 'checked' : ''} />
-              تضمين الختم الرسمي والتوقيعات
-            </label>
-          </div>
-
-          <div style="display: flex; flex-direction: column; gap: 8px;">
-            <button type="button" class="btn btn-primary" id="rep-export-pdf">${icon('print', 15)}<span>طباعة عبر الطابعة (نافذة النظام)</span></button>
-            <button type="button" class="btn" id="rep-download-pdf">تحميل ملف PDF مباشر</button>
-            ${
-              tpl.cat === 'control'
-                ? `<button type="button" class="btn btn-warning" id="rep-batch-pdf">طباعة دفعة بطاقات النتائج الفردية</button>`
-                : ''
-            }
-            <button type="button" class="btn btn-success" id="rep-export-excel">تصدير بيانات Excel (CSV UTF-8)</button>
-            <button type="button" class="btn" id="rep-share-btn">تنزيل نسخة HTML للطباعة والمشاركة</button>
-          </div>
-        `
-        }
-      </aside>
-
-      <div class="surface-card">
-        <div class="section-head">
-          <div>
-            <h2 class="section-title">المعاينة الحية: ${escapeHtml(tpl.name)}</h2>
+              : `<section class="ot-studio">
+      <div class="ot-deck-card">
+        <div class="ot-command-bar">
+          <div class="ot-command-title">
+            <strong>${escapeHtml(tpl.name)}</strong>
             <div class="meta-line">
               <span>${layoutOverride === 'landscape' ? 'A4 / A3 أفقي' : 'A4 عمودي'}</span>
               <span class="meta-sep">·</span>
+              <span>${tpl.cat === 'staff' ? `${s.staff.length} سجل كادر` : `${scopedStudents.length} طالب`}</span>
+              <span class="meta-sep">·</span>
               <span class="tabular-nums" id="rep-header-hash">التحقق الرقمي: ...</span>
+              <span class="meta-sep">·</span>
+              <span class="status-text ${isDraft ? 'status-warning' : 'status-success'}">${isDraft ? 'مسودة للمراجعة' : 'معتمد نهائياً'}</span>
             </div>
           </div>
-          <span class="status-text ${isDraft ? 'status-warning' : 'status-success'}">
-            ${isDraft ? 'مسودة للمراجعة' : 'معتمد نهائياً'}
-          </span>
+          <div class="ot-command-actions">
+            <button type="button" class="btn btn-sm" id="rep-toggle-settings">
+              ${icon('control', 14)}<span>${reportSettingsOpen ? 'إخفاء الإعدادات' : 'إعدادات التقرير'}</span>
+            </button>
+            <button type="button" class="btn btn-sm" id="rep-download-pdf">
+              ${icon('import', 14)}<span>تحميل PDF</span>
+            </button>
+            <button type="button" class="btn btn-sm btn-primary" id="rep-export-pdf">
+              ${icon('print', 14)}<span>طباعة</span>
+            </button>
+            <div class="stu-more-wrap">
+              <button type="button" class="btn btn-sm" id="rep-more-btn" aria-haspopup="true" aria-expanded="false">
+                <span>المزيد</span>${icon('chevronDown', 13)}
+              </button>
+              <div class="stu-more-menu" id="rep-more-menu" role="menu">
+                <button type="button" class="stu-more-item" id="rep-export-excel" role="menuitem">تصدير Excel CSV</button>
+                <button type="button" class="stu-more-item" id="rep-share-btn" role="menuitem">تنزيل نسخة HTML</button>
+                ${
+                  tpl.cat === 'control'
+                    ? `<button type="button" class="stu-more-item" id="rep-batch-pdf" role="menuitem">طباعة دفعة بطاقات النتائج</button>`
+                    : ''
+                }
+              </div>
+            </div>
+          </div>
         </div>
 
+        ${
+          reportSettingsOpen
+            ? tpl.cat === 'staff'
+              ? `<div class="ot-settings-drawer">
+                  <div class="ot-settings-col">
+                    <div class="ot-col-head"><span class="ot-col-title">نطاق التقرير</span></div>
+                    <div class="meta-line"><span>يعرض هذا التقرير بيانات المعلمين والموظفين فقط (${s.staff.length} سجل) بمعزل عن كشوف الطلاب.</span></div>
+                  </div>
+                  <div class="ot-settings-col">
+                    <div class="ot-col-head"><span class="ot-col-title">الاعتماد واتجاه الورق</span></div>
+                    <div class="form-grid">
+                      <div class="form-field">
+                        <label for="rep-lock">حالة الاعتماد</label>
+                        <select id="rep-lock" class="ctrl">
+                          <option value="auto" ${lockMode === 'auto' ? 'selected' : ''}>تلقائي</option>
+                          <option value="draft" ${lockMode === 'draft' ? 'selected' : ''}>مسودة للمراجعة</option>
+                          <option value="official" ${lockMode === 'official' ? 'selected' : ''}>معتمد رسمياً + QR</option>
+                        </select>
+                      </div>
+                      <div class="form-field">
+                        <label for="rep-layout">اتجاه الورق</label>
+                        <select id="rep-layout" class="ctrl">
+                          <option value="portrait" ${layoutOverride === 'portrait' ? 'selected' : ''}>A4 عمودي</option>
+                          <option value="landscape" ${layoutOverride === 'landscape' ? 'selected' : ''}>A4 / A3 أفقي</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="ot-settings-col">
+                    <div class="ot-col-head"><span class="ot-col-title">الختم والتوقيعات</span></div>
+                    <label class="ot-toggle-label">
+                      <input type="checkbox" id="rep-tg-seal" ${showSeal ? 'checked' : ''} />
+                      تضمين الختم الرسمي والتوقيعات
+                    </label>
+                  </div>
+                </div>`
+              : `<div class="ot-settings-drawer">
+                  <div class="ot-settings-col">
+                    <div class="ot-col-head"><span class="ot-col-title">نطاق الشعب والفترة</span></div>
+                    <div class="form-grid">
+                      <div class="form-field">
+                        <label for="rep-section-mode">نطاق الشعب</label>
+                        <select id="rep-section-mode" class="ctrl">
+                          <option value="all" ${sectionMode === 'all' ? 'selected' : ''}>كل الصفوف والشعب</option>
+                          <option value="single" ${sectionMode === 'single' ? 'selected' : ''}>شعبة واحدة محددة</option>
+                          <option value="letter" ${sectionMode === 'letter' ? 'selected' : ''}>حسب الشعبة (أ / ب)</option>
+                        </select>
+                      </div>
+                      ${sectionDetailControl}
+                    </div>
+                    ${
+                      sectionMode !== 'all'
+                        ? `<div class="form-field">
+                            <label for="rep-term">الفترة الدراسية</label>
+                            <select id="rep-term" class="ctrl">
+                              ${termOptions
+                                .map(
+                                  (opt) =>
+                                    `<option value="${escapeHtml(opt.value)}" ${filterTerm === opt.value || (opt.value.includes('نصف') && filterTerm.includes('نصف')) || (opt.value.includes('الثاني') && filterTerm.includes('الثاني')) || (opt.value.includes('آخر') && filterTerm.includes('آخر')) ? 'selected' : ''}>${escapeHtml(opt.label)}</option>`
+                                )
+                                .join('')}
+                            </select>
+                          </div>`
+                        : ''
+                    }
+                  </div>
+                  <div class="ot-settings-col">
+                    <div class="ot-col-head"><span class="ot-col-title">الفرز والاعتماد والورق</span></div>
+                    <div class="form-grid">
+                      <div class="form-field">
+                        <label for="rep-gender">فصل النوع</label>
+                        <select id="rep-gender" class="ctrl">
+                          <option value="split" ${genderMode === 'split' ? 'selected' : ''}>فصل الذكور والإناث</option>
+                          <option value="boys" ${genderMode === 'boys' ? 'selected' : ''}>الذكور فقط (بنين)</option>
+                          <option value="girls" ${genderMode === 'girls' ? 'selected' : ''}>الإناث فقط (بنات)</option>
+                          <option value="all" ${genderMode === 'all' ? 'selected' : ''}>مختلط (الكل معاً)</option>
+                        </select>
+                      </div>
+                      <div class="form-field">
+                        <label for="rep-result">حالة النتيجة</label>
+                        <select id="rep-result" class="ctrl">
+                          <option value="all" ${resultFilter === 'all' ? 'selected' : ''}>الناجح والراسب</option>
+                          <option value="pass" ${resultFilter === 'pass' ? 'selected' : ''}>الناجحون فقط</option>
+                          <option value="fail" ${resultFilter === 'fail' ? 'selected' : ''}>الراسبون فقط</option>
+                        </select>
+                      </div>
+                      <div class="form-field">
+                        <label for="rep-lock">حالة الاعتماد</label>
+                        <select id="rep-lock" class="ctrl">
+                          <option value="auto" ${lockMode === 'auto' ? 'selected' : ''}>تلقائي (${s.controlLockLevel >= 2 ? 'مقفل' : 'مسودة'})</option>
+                          <option value="draft" ${lockMode === 'draft' ? 'selected' : ''}>مسودة للمراجعة</option>
+                          <option value="official" ${lockMode === 'official' ? 'selected' : ''}>معتمد رسمياً + QR</option>
+                        </select>
+                      </div>
+                      <div class="form-field">
+                        <label for="rep-layout">اتجاه الورق</label>
+                        <select id="rep-layout" class="ctrl">
+                          <option value="portrait" ${layoutOverride === 'portrait' ? 'selected' : ''}>A4 عمودي</option>
+                          <option value="landscape" ${layoutOverride === 'landscape' ? 'selected' : ''}>A4 / A3 أفقي</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="ot-settings-col">
+                    <div class="ot-col-head"><span class="ot-col-title">خيارات العرض والخصوصية</span></div>
+                    <div style="display: grid; gap: 6px;">
+                      <label class="ot-toggle-label">
+                        <input type="checkbox" id="rep-tg-groupby" ${groupBySection ? 'checked' : ''} />
+                        فصل كل شعبة في جدول مستقل
+                      </label>
+                      ${
+                        allowSecretColumn && tpl.cat === 'control'
+                          ? `<label class="ot-toggle-label">
+                              <input type="checkbox" id="rep-tg-secret" ${showSecret ? 'checked' : ''} />
+                              إظهار الرقم السري (حساس)
+                            </label>`
+                          : ''
+                      }
+                      <label class="ot-toggle-label">
+                        <input type="checkbox" id="rep-tg-rank" ${showRank ? 'checked' : ''} />
+                        إظهار ترتيب الطالب
+                      </label>
+                      <label class="ot-toggle-label">
+                        <input type="checkbox" id="rep-tg-photo" ${showPhoto ? 'checked' : ''} />
+                        إظهار صورة الطالب
+                      </label>
+                      <label class="ot-toggle-label">
+                        <input type="checkbox" id="rep-tg-iso" ${excludeIso ? 'checked' : ''} />
+                        استبعاد المنقولين والمستبعدين
+                      </label>
+                      <label class="ot-toggle-label">
+                        <input type="checkbox" id="rep-tg-seal" ${showSeal ? 'checked' : ''} />
+                        تضمين الختم والتوقيعات
+                      </label>
+                    </div>
+                  </div>
+                </div>`
+            : ''
+        }
+      </div>
+
+      <div class="ot-stage-canvas">
         <div class="paper-frame-scroll">
         <div class="paper-frame ${layoutOverride === 'landscape' ? 'landscape' : ''}">
           ${
@@ -827,43 +845,6 @@ export function renderReportsView(container: HTMLElement) {
       </div>
     </section>`
     }
-
-    <!-- Generated Reports History -->
-    <section class="surface-card ys-no-print">
-      <div class="section-head">
-        <h2 class="section-title">أرشيف التقارير المُصدّرة</h2>
-        <span class="status-text status-danger">التصدير الحساس يُوثّق تلقائياً في سجل التدقيق</span>
-      </div>
-
-      <div class="table-wrap">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>اسم التقرير والنسخة</th>
-              <th>النطاق والصيغة</th>
-              <th>الحالة الأمنية</th>
-              <th>تاريخ التوليد</th>
-              <th>إجراء</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${s.reportHistory
-              .map(
-                (h, idx) => `
-              <tr>
-                <td><strong>${escapeHtml(h.name)}</strong></td>
-                <td>${escapeHtml(h.scope)}</td>
-                <td><span class="status-text ${h.security.includes('حساس') ? 'status-danger' : h.security.includes('مسودة') ? 'status-warning' : 'status-success'}">${escapeHtml(h.security)}</span></td>
-                <td class="tabular-nums">${escapeHtml(h.date)}</td>
-                <td><button type="button" class="btn btn-sm" data-reprint-idx="${idx}">إعادة طباعة</button></td>
-              </tr>
-            `
-              )
-              .join('')}
-          </tbody>
-        </table>
-      </div>
-    </section>
   `;
 
   if (activeCat === 'official') {
@@ -1016,6 +997,47 @@ export function renderReportsView(container: HTMLElement) {
   });
 
   document.getElementById('rep-letterhead-btn')?.addEventListener('click', openLetterheadModal);
+  document.getElementById('rep-toggle-settings')?.addEventListener('click', () => {
+    reportSettingsOpen = !reportSettingsOpen;
+    renderReportsView(container);
+  });
+
+  if (activeReportMenuCleanup) {
+    activeReportMenuCleanup();
+    activeReportMenuCleanup = null;
+  }
+  const repMoreBtn = document.getElementById('rep-more-btn');
+  const repMoreMenu = document.getElementById('rep-more-menu');
+  if (repMoreBtn && repMoreMenu) {
+    const closeMenu = () => {
+      repMoreMenu.classList.remove('open');
+      repMoreBtn.setAttribute('aria-expanded', 'false');
+    };
+    const onBtnClick = (e: Event) => {
+      e.stopPropagation();
+      const willOpen = !repMoreMenu.classList.contains('open');
+      repMoreMenu.classList.toggle('open', willOpen);
+      repMoreBtn.setAttribute('aria-expanded', String(willOpen));
+    };
+    const onDocClick = (e: Event) => {
+      if (!repMoreMenu.contains(e.target as Node) && !repMoreBtn.contains(e.target as Node)) {
+        closeMenu();
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeMenu();
+    };
+    repMoreBtn.addEventListener('click', onBtnClick);
+    document.addEventListener('click', onDocClick);
+    document.addEventListener('keydown', onEsc);
+    repMoreMenu.querySelectorAll('button').forEach((b) => b.addEventListener('click', closeMenu));
+    activeReportMenuCleanup = () => {
+      repMoreBtn.removeEventListener('click', onBtnClick);
+      document.removeEventListener('click', onDocClick);
+      document.removeEventListener('keydown', onEsc);
+    };
+    registerViewCleanup(activeReportMenuCleanup);
+  }
 
   const buildCurrentPaperHtml = () => {
     const frameEl = container.querySelector<HTMLElement>('.paper-frame');
@@ -1302,7 +1324,7 @@ export function renderReportsView(container: HTMLElement) {
       });
       store.addAudit(false, 'توليد دفعة PDF مدمجة', sectionScopeLabel, '—', `${count} صفحة`, 'طباعة شهادات مجمعة');
     });
-    showToast(printed ? `تم تجهيز دفعة (${count}) بطاقة نتيجة للطباعة الفعلية` : 'تعذر فتح نافذة الطباعة في المتصفح');
+    showToast(printed ? `تم تجهيز دفعة (${count}) بطاقة نتيجة وفتح نافذة الطباعة` : 'تعذر فتح نافذة الطباعة في المتصفح');
   });
 
   document.getElementById('rep-export-excel')?.addEventListener('click', () => {
@@ -1362,54 +1384,102 @@ export function renderReportsView(container: HTMLElement) {
     showToast(`تم تنزيل نسخة HTML مستقلة من (${tpl.name}) جاهزة للطباعة والمشاركة`);
   });
 
-  container.querySelectorAll<HTMLButtonElement>('[data-reprint-idx]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const item = store.state.reportHistory[Number(btn.dataset.reprintIdx)];
-      if (!item) return;
-      const matched =
-        (item.templateId && accessibleTemplates.find((t) => t.id === item.templateId)) ||
-        accessibleTemplates.find((t) => item.name.includes(t.name));
-      if (!matched) {
-        showToast('هذا السجل يتبع قالباً خارجياً أو غير متاح لصلاحيتك الحالية — اختره يدوياً من القائمة.');
-        return;
-      }
-      if (item.format === 'batch') {
-        selectReportTemplatePreset(matched.id);
-        renderReportsView(container);
-        printHtmlDocument({
-          title: item.name,
-          bodyHtml: buildBatchResultCardsHtml(),
-          paperSize: 'A4',
-          orientation: 'portrait',
-          marginMm: 10,
-        });
-        showToast(`تم تجهيز (${item.name}) لإعادة الطباعة`);
-        return;
-      }
-      if (matched.id === 'c7' || matched.id === 'c8' || matched.cat === 'official' || matched.cat === 'appreciation') {
-        selectReportTemplatePreset(matched.id);
-        renderReportsView(container);
-        showToast(`تم فتح (${matched.name}) — اضغط زر الطباعة داخل الاستوديو الخاص به.`);
-        return;
-      }
-      const needsSwitch = selectedTplId !== matched.id;
-      const reprintOrientation = needsSwitch ? matched.layout : layoutOverride;
-      if (needsSwitch) {
-        selectReportTemplatePreset(matched.id);
-        renderReportsView(container);
-      }
-      window.requestAnimationFrame(async () => {
-        const body = needsSwitch
-          ? container.querySelector<HTMLElement>('.paper-frame')?.outerHTML || buildCurrentPaperHtml()
-          : await buildCurrentPaperHtmlReady();
-        printHtmlDocument({
-          title: matched.name,
-          bodyHtml: body,
-          paperSize: 'A4',
-          orientation: reprintOrientation,
-          marginMm: 10,
-        });
-        showToast(`تم إرسال (${matched.name}) لإعادة الطباعة الفعلية`);
+  const handleReprintByIdx = (idx: number) => {
+    const item = store.state.reportHistory[idx];
+    if (!item) return;
+    const matched =
+      (item.templateId && accessibleTemplates.find((t) => t.id === item.templateId)) ||
+      accessibleTemplates.find((t) => item.name.includes(t.name));
+    if (!matched) {
+      showToast('هذا السجل يتبع قالباً خارجياً أو غير متاح لصلاحيتك الحالية — اختره يدوياً من القائمة.');
+      return;
+    }
+    if (item.format === 'batch') {
+      selectReportTemplatePreset(matched.id);
+      renderReportsView(container);
+      const printed = printHtmlDocument({
+        title: item.name,
+        bodyHtml: buildBatchResultCardsHtml(),
+        paperSize: 'A4',
+        orientation: 'portrait',
+        marginMm: 10,
+      });
+      showToast(printed ? `تم تجهيز (${item.name}) وفتح نافذة الطباعة` : 'تعذر فتح نافذة الطباعة');
+      return;
+    }
+    if (matched.id === 'c7' || matched.id === 'c8' || matched.cat === 'official' || matched.cat === 'appreciation') {
+      selectReportTemplatePreset(matched.id);
+      renderReportsView(container);
+      showToast(`تم فتح (${matched.name}) — اضغط زر الطباعة داخل الاستوديو الخاص به.`);
+      return;
+    }
+    const needsSwitch = selectedTplId !== matched.id;
+    const reprintOrientation = needsSwitch ? matched.layout : layoutOverride;
+    if (needsSwitch) {
+      selectReportTemplatePreset(matched.id);
+      renderReportsView(container);
+    }
+    window.requestAnimationFrame(async () => {
+      const body = needsSwitch
+        ? container.querySelector<HTMLElement>('.paper-frame')?.outerHTML || buildCurrentPaperHtml()
+        : await buildCurrentPaperHtmlReady();
+      const printed = printHtmlDocument({
+        title: matched.name,
+        bodyHtml: body,
+        paperSize: 'A4',
+        orientation: reprintOrientation,
+        marginMm: 10,
+      });
+      showToast(printed ? `تم تجهيز (${matched.name}) وفتح نافذة الطباعة` : 'تعذر فتح نافذة الطباعة');
+    });
+  };
+
+  document.getElementById('rep-history-btn')?.addEventListener('click', () => {
+    const history = store.state.reportHistory;
+    openModal(
+      `أرشيف التقارير المُصدّرة (${history.length})`,
+      history.length === 0
+        ? `<div class="empty-state">لا توجد تقارير مُصدّرة بعد.</div>`
+        : `
+          <div class="meta-line" style="margin-bottom: 8px;">
+            <span class="status-text status-danger">التصدير الحساس يُوثّق تلقائياً في سجل التدقيق</span>
+          </div>
+          <div class="table-wrap" style="max-height: 420px; overflow-y: auto;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>اسم التقرير</th>
+                  <th>النطاق والصيغة</th>
+                  <th>الحالة الأمنية</th>
+                  <th>تاريخ التوليد</th>
+                  <th>إجراء</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${history
+                  .map(
+                    (h, idx) => `
+                  <tr class="stu-row-compact">
+                    <td><strong>${escapeHtml(h.name)}</strong></td>
+                    <td>${escapeHtml(h.scope)}</td>
+                    <td><span class="status-text ${h.security.includes('حساس') ? 'status-danger' : h.security.includes('مسودة') ? 'status-warning' : 'status-success'}">${escapeHtml(h.security)}</span></td>
+                    <td class="tabular-nums">${escapeHtml(h.date)}</td>
+                    <td><button type="button" class="btn btn-sm" data-modal-reprint-idx="${idx}">إعادة طباعة</button></td>
+                  </tr>
+                `
+                  )
+                  .join('')}
+              </tbody>
+            </table>
+          </div>
+        `,
+      '760px'
+    );
+    document.querySelectorAll<HTMLButtonElement>('[data-modal-reprint-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.modalReprintIdx);
+        closeModal();
+        handleReprintByIdx(idx);
       });
     });
   });
@@ -1437,7 +1507,7 @@ function openLetterheadModal() {
       return;
     }
     store.update((draft) => {
-      draft.letterhead = { right1, right2, school, left };
+      draft.letterhead = { ...draft.letterhead, right1, right2, school, left };
       store.addAudit(false, 'تحديث الترويسة الرسمية الموحدة', school, '—', 'تعميم على 21 قالباً', 'إعدادات مركز التقارير');
     });
     closeModal();

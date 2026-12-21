@@ -1143,6 +1143,8 @@ class CloudSyncService {
         'curriculumUnits',
         'subjectBooks',
         'teacherDailyLogs',
+        'questionBank',
+        'parentNotices',
       ]);
 
       for (const key of CLOUD_RECORD_LIST_KEYS) {

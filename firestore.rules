@@ -91,13 +91,15 @@ service cloud.firestore {
     function canReadRecordKey(workspaceId, key) {
       return isAdmin() || isWorkspaceManager(workspaceId) || (
         isActiveMember(workspaceId) && (
-          (key in ['financeAccounts', 'staffFinancialLedger', 'staffPayrollSlips', 'communityProjects', 'communityDonors'] && activeRole(workspaceId) in ['accountant']) ||
+          (key in ['financeAccounts', 'staffFinancialLedger', 'staffPayrollSlips', 'communityProjects', 'communityDonors', 'communityBillingConfig'] && activeRole(workspaceId) in ['accountant']) ||
           (key in ['controlRows', 'examControl', 'forensicLogs', 'pendingApprovals', 'liveRooms', 'rbacTemplates'] && activeRole(workspaceId) in ['supervisor']) ||
           (key in ['staffLeaveRequests', 'staffEvalsHistory', 'staffDocuments', 'staffCustody'] && activeRole(workspaceId) in ['supervisor', 'secretary']) ||
           (key in ['attendance', 'datedAttendance', 'datedAttendanceNotes', 'submittedAttendanceDates', 'periodAttendance'] && activeRole(workspaceId) in ['supervisor', 'secretary', 'teacher']) ||
-          (key in ['gradebookRows', 'teacherLessonLogs', 'teacherHomework', 'teacherNotes', 'teacherRequests', 'teacherSettings'] && activeRole(workspaceId) in ['supervisor', 'teacher']) ||
+          (key in ['gradebookRows', 'teacherLessonLogs', 'teacherHomework', 'teacherNotes', 'teacherRequests', 'teacherSettings', 'questionBank'] && activeRole(workspaceId) in ['supervisor', 'teacher']) ||
           (key in ['classes', 'subjects', 'gradeLevels', 'sections', 'subjectCatalog', 'gradeSubjectConfigs', 'examPapers', 'curriculumUnits', 'subjectBooks', 'gradeAuditCommittees', 'timetable', 'schoolCalendar', 'periodConfig', 'assignments', 'dailyDutyRoster', 'reportHistory', 'officialPrintPrefs', 'certOverlayProfiles', 'textbookSubjects', 'workspaceSettings']) ||
           (key in ['textbookCustody'] && activeRole(workspaceId) in ['supervisor', 'accountant', 'secretary']) ||
+          (key in ['busRoutes'] && activeRole(workspaceId) in ['supervisor', 'accountant', 'secretary']) ||
+          (key in ['parentNotices'] && activeRole(workspaceId) in ['supervisor', 'accountant', 'secretary', 'teacher']) ||
           (key in ['archiveDocs', 'studentAcademicHistory', 'staffPastAssignments'] && activeRole(workspaceId) in ['supervisor', 'secretary']) ||
           (key in ['teacherDailyLogs', 'studentBehaviors'] && activeRole(workspaceId) in ['supervisor', 'secretary', 'teacher']) ||
           (key in ['teacherEvals'] && activeRole(workspaceId) in ['supervisor'])
@@ -108,14 +110,15 @@ service cloud.firestore {
     function canWriteRecordKey(workspaceId, key) {
       return isAdmin() || isWorkspaceManager(workspaceId) || (
         isActiveMember(workspaceId) && (
-          (key in ['financeAccounts', 'staffFinancialLedger', 'staffPayrollSlips', 'communityProjects', 'communityDonors'] && activeRole(workspaceId) in ['accountant']) ||
+          (key in ['financeAccounts', 'staffFinancialLedger', 'staffPayrollSlips', 'communityProjects', 'communityDonors', 'communityBillingConfig'] && activeRole(workspaceId) in ['accountant']) ||
           (key in ['controlRows', 'examControl', 'forensicLogs', 'teacherEvals', 'teacherSettings', 'pendingApprovals', 'liveRooms', 'rbacTemplates', 'workspaceSettings'] && activeRole(workspaceId) in ['supervisor']) ||
           (key in ['classes', 'subjects', 'gradeLevels', 'sections', 'subjectCatalog', 'gradeSubjectConfigs', 'gradeAuditCommittees', 'timetable', 'schoolCalendar', 'periodConfig', 'assignments', 'dailyDutyRoster', 'staffLeaveRequests', 'staffEvalsHistory', 'staffDocuments', 'staffCustody', 'staffPastAssignments', 'studentAcademicHistory'] && activeRole(workspaceId) in ['supervisor']) ||
           (key in ['attendance', 'datedAttendance', 'datedAttendanceNotes', 'submittedAttendanceDates', 'periodAttendance'] && activeRole(workspaceId) in ['supervisor', 'secretary', 'teacher']) ||
-          (key in ['gradebookRows', 'teacherDailyLogs', 'examPapers', 'curriculumUnits', 'subjectBooks', 'teacherLessonLogs', 'teacherHomework', 'teacherNotes', 'teacherRequests'] && activeRole(workspaceId) in ['supervisor', 'teacher']) ||
+          (key in ['gradebookRows', 'teacherDailyLogs', 'examPapers', 'curriculumUnits', 'subjectBooks', 'teacherLessonLogs', 'teacherHomework', 'teacherNotes', 'teacherRequests', 'questionBank'] && activeRole(workspaceId) in ['supervisor', 'teacher']) ||
           (key in ['archiveDocs', 'officialPrintPrefs', 'certOverlayProfiles'] && activeRole(workspaceId) in ['supervisor', 'secretary']) ||
           (key in ['studentBehaviors'] && activeRole(workspaceId) in ['supervisor', 'secretary', 'teacher']) ||
-          (key in ['textbookCustody', 'textbookSubjects', 'reportHistory'] && activeRole(workspaceId) in ['supervisor', 'accountant', 'secretary'])
+          (key in ['textbookCustody', 'textbookSubjects', 'reportHistory', 'busRoutes'] && activeRole(workspaceId) in ['supervisor', 'accountant', 'secretary']) ||
+          (key in ['parentNotices'] && activeRole(workspaceId) in ['supervisor', 'accountant', 'secretary', 'teacher'])
         )
       );
     }

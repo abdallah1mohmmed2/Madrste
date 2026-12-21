@@ -1,14 +1,17 @@
 import { getGradeGradingPolicy } from './gradesConfigRepository';
-import { calcAttendanceStats, calcGradebookResult, escapeHtml } from './logic';
+import { renderExamPaperTemplateHtml } from './examPaperTemplates';
+import { calcAttendanceStats, calcGradebookResult } from './logic';
 import type {
   AttendanceRecordMap,
   ControlExamRow,
   CurriculumLessonStatus,
   CurriculumUnit,
+  ExamModelCode,
   ExamPaper,
   ExamPaperStatus,
   ExamPaperType,
   ExamQuestionType,
+  ExamTemplateId,
   GradeLevel,
   GradeSubjectConfig,
   GradebookStudentRow,
@@ -57,8 +60,11 @@ export const EXAM_STATUS_LABELS: Record<ExamPaperStatus, string> = {
 };
 
 export const QUESTION_TYPE_LABELS: Record<ExamQuestionType, string> = {
-  mcq: 'اختيار من متعدد',
   true_false: 'صح / خطأ',
+  mcq: 'اختيار من متعدد',
+  matching: 'سؤال الوصل',
+  fill_blank: 'أكمل الفراغات',
+  short_answer: 'إجابة قصيرة',
   essay: 'مقالي / إنشائي',
 };
 
@@ -111,6 +117,18 @@ export function validateExamPaper(paper: ExamPaper): { ok: boolean; error?: stri
       totalMarks,
     };
   }
+  for (const q of paper.questions) {
+    if (q.type === 'matching') {
+      const validPairs = (q.matchingPairs || []).filter((p) => p.left.trim() && p.right.trim());
+      if (validPairs.length < 2) {
+        return {
+          ok: false,
+          error: 'سؤال الوصل يجب أن يحتوي على زوجين مكتملين على الأقل في العمود (أ) والعمود (ب).',
+          totalMarks,
+        };
+      }
+    }
+  }
   return { ok: true, totalMarks };
 }
 
@@ -120,79 +138,16 @@ export function buildExamPaperPrintHtml(params: {
   gradeName: string;
   subjectName: string;
   academicYear: string;
+  templateId?: ExamTemplateId;
+  model?: ExamModelCode;
+  answerKey?: boolean;
+  governorateFallback?: string;
+  directorateFallback?: string;
+  schoolLogoDataUrl?: string;
+  fontSizePt?: number;
+  lineSpacing?: number;
 }): string {
-  const { paper, schoolName, gradeName, subjectName, academicYear } = params;
-  const totalMarks = computeExamPaperTotalMarks(paper);
-  const questionsHtml = paper.questions
-    .map((q, idx) => {
-      const optionsHtml =
-        q.type === 'mcq' && q.options?.length
-          ? `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 18px;margin-top:6px;padding-right:16px;">
-              ${q.options
-                .map((opt, oIdx) => `<span>(${['أ', 'ب', 'ج', 'د', 'هـ'][oIdx] || oIdx + 1}) ${escapeHtml(opt)}</span>`)
-                .join('')}
-            </div>`
-          : q.type === 'true_false'
-            ? `<div style="margin-top:6px;padding-right:16px;">( &nbsp;&nbsp;&nbsp; ) صح &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ( &nbsp;&nbsp;&nbsp; ) خطأ</div>`
-            : `<div style="margin-top:10px;border-bottom:1px dashed #64748b;height:20px;"></div>
-               <div style="margin-top:10px;border-bottom:1px dashed #64748b;height:20px;"></div>`;
-
-      return `
-        <div style="margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid #e2e8f0;break-inside:avoid;">
-          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
-            <div style="font-weight:700;font-size:0.95rem;">س${idx + 1}: ${escapeHtml(q.prompt)}</div>
-            <div style="white-space:nowrap;font-weight:700;font-size:0.85rem;color:#0f172a;">(${q.marks} درجات)</div>
-          </div>
-          <div style="font-size:0.75rem;color:#475569;margin-top:2px;">${escapeHtml(QUESTION_TYPE_LABELS[q.type])}</div>
-          ${optionsHtml}
-        </div>
-      `;
-    })
-    .join('');
-
-  return `
-    <div dir="rtl" style="font-family:inherit;color:#0f172a;">
-      <div style="border:2px solid #0f172a;padding:12px 14px;margin-bottom:14px;display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:10px;font-size:0.86rem;">
-        <div>
-          <div style="font-weight:800;font-size:1rem;">${escapeHtml(schoolName)}</div>
-          <div>${escapeHtml(paper.title)}</div>
-          <div>العام الدراسي: ${escapeHtml(academicYear)} · ${escapeHtml(paper.termLabel)}</div>
-        </div>
-        <div>
-          <div>الصف: <strong>${escapeHtml(gradeName)}</strong></div>
-          <div>المادة: <strong>${escapeHtml(subjectName)}</strong></div>
-          <div>نوع الاختبار: <strong>${escapeHtml(EXAM_TYPE_LABELS[paper.type])}</strong></div>
-        </div>
-        <div>
-          <div>الزمن: <strong>${paper.durationMinutes} دقيقة</strong></div>
-          <div>الدرجة الكلية: <strong>${paper.questions.length ? totalMarks : paper.maxScore}</strong></div>
-          <div>المعلم: <strong>${escapeHtml(paper.teacherName)}</strong></div>
-        </div>
-      </div>
-
-      <div style="display:grid;grid-template-columns:1.6fr 1fr;gap:14px;margin-bottom:14px;padding:8px 12px;border:1px solid #94a3b8;font-size:0.88rem;">
-        <div>اسم الطالب/ة رباعياً: ......................................................</div>
-        <div>رقم الجلوس: ........................ · الشعبة: .............</div>
-      </div>
-
-      <div style="margin-bottom:10px;font-size:0.82rem;color:#334155;">
-        تعليمات: أجب عن جميع الأسئلة بوضوح، وتأكد من كتابة رقم الجلوس قبل التسليم.
-      </div>
-
-      ${
-        questionsHtml ||
-        `<div style="padding:18px;border:1px dashed #64748b;text-align:center;">
-          ملف الأسئلة المرفق: <strong>${escapeHtml(paper.attachmentName || paper.attachmentUrl || '—')}</strong>
-        </div>`
-      }
-
-      <div style="margin-top:26px;display:flex;justify-content:space-between;font-size:0.85rem;font-weight:700;">
-        <div>توقيع معلم المادة: ........................</div>
-        <div>مراجعة رئيس الكنترول: ........................</div>
-        <div>اعتماد مدير المدرسة: ........................</div>
-      </div>
-    </div>
-  `;
+  return renderExamPaperTemplateHtml(params);
 }
 
 export function computeUnitProgress(unit: CurriculumUnit): {

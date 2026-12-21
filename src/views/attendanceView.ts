@@ -21,6 +21,7 @@ import {
   buildOfficialHeaderHtml,
   printHtmlDocument,
 } from '../core/printEngine';
+import { openQuickEntryModal } from '../core/quickEntryModal';
 import { closeModal, openModal, showToast } from '../core/shell';
 import { store } from '../core/store';
 import { getTeacherScopedClasses, getTeacherScopedStudents } from '../core/teacherPortalLogic';
@@ -284,6 +285,7 @@ function renderRollcallTab(
         </div>
 
         <div class="toolbar-group" style="align-self: flex-end;">
+          <button type="button" class="btn btn-sm" id="att-quick-entry-btn">ملف شهر طالب</button>
           <button type="button" class="btn btn-success btn-sm" id="att-mark-all-btn" ${dateStatus.isOff ? 'disabled' : ''}>تحضير الكل كحاضر</button>
           <button type="button" class="btn btn-primary btn-sm" id="att-submit-btn" ${dateStatus.isOff ? 'disabled' : ''}>اعتماد إقرار الرصد</button>
           <button type="button" class="btn btn-warning btn-sm" id="att-gatepass-btn" ${dateStatus.isOff ? 'disabled' : ''}>إذن خروج مبكر</button>
@@ -580,6 +582,70 @@ function wireRollcallEvents(container: HTMLElement, selectedDate: string, isDate
   });
 
   document.getElementById('att-gatepass-btn')?.addEventListener('click', () => openGatePassModal(selectedDate));
+
+  document.getElementById('att-quick-entry-btn')?.addEventListener('click', () => {
+    const curState = store.state;
+    const yearMonth = selectedDate.slice(0, 7);
+    const holidayDays = getSchoolMonthHolidayDays(curState.schoolCalendar, selectedDate);
+    const monthDays = getMonthDaysMeta(yearMonth, curState.schoolCalendar);
+    const studentsList = curState.students.filter((st) => selectedClassFilter === 'all' || st.grade === selectedClassFilter);
+    const qeItems = studentsList.map((st) => ({
+      id: st.id,
+      label: st.name,
+      sublabel: `${st.grade} · ${st.status}`,
+      searchText: `${st.id} ${st.grade}`,
+      data: st.id,
+    }));
+
+    openQuickEntryModal<string>({
+      title: `سجل الحضور الشهري السريع (${yearMonth})`,
+      items: qeItems,
+      searchPlaceholder: 'ابحث باسم الطالب...',
+      maxWidth: '680px',
+      readOnly: true,
+      getHeaderMeta: (item) => {
+        const stu = store.state.students.find((x) => x.id === item.data);
+        if (!stu) return '';
+        const rec = store.state.attendance[stu.id]?.records || {};
+        const stats = calcAttendanceStats(stu, rec, undefined, undefined, holidayDays);
+        return `<span class="tabular-nums"><strong>${stats.pct}%</strong> · غياب: <strong class="status-danger">${stats.A}</strong></span>`;
+      },
+      renderBody: (item) => {
+        const stu = store.state.students.find((x) => x.id === item.data);
+        if (!stu) return '';
+        return `
+          <div class="meta-line"><span>اضغط على أي يوم للتبديل الفوري: ح (حاضر) ← غ (غائب) ← ع (بعذر) ← ذ (تأخر/إذن).</span></div>
+          <div class="qe-days-grid">
+            ${monthDays
+              .map((dm) => {
+                const isOut =
+                  yearMonth === '2026-12' &&
+                  (dm.day < stu.enrolledDay || (stu.excludedDay !== null && dm.day >= stu.excludedDay));
+                if (dm.isOff || isOut) {
+                  return `<button type="button" class="qe-day-cell" disabled title="${escapeHtml(dm.reason || 'غير متاح')}"><span>${dm.day}</span><strong>—</strong></button>`;
+                }
+                const code = store.getStudentAttendanceForDate(stu.id, dm.dateStr);
+                const cls =
+                  code === 'P' ? 'cell-ok' : code === 'A' ? 'cell-danger' : code === 'E' ? 'cell-info' : 'cell-warn';
+                return `<button type="button" class="qe-day-cell ${cls}" data-att-qe-date="${escapeHtml(dm.dateStr)}" title="${escapeHtml(dm.dateStr)}"><span class="tabular-nums">${dm.day}</span><strong>${STATUS_LABELS[code]}</strong></button>`;
+              })
+              .join('')}
+          </div>
+        `;
+      },
+      bindBody: (bodyEl, item, controls) => {
+        bodyEl.querySelectorAll<HTMLButtonElement>('[data-att-qe-date]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const cellDate = btn.dataset.attQeDate!;
+            const cur = store.getStudentAttendanceForDate(item.data, cellDate);
+            const next = CYCLE_ORDER[(CYCLE_ORDER.indexOf(cur) + 1) % CYCLE_ORDER.length];
+            store.setStudentAttendanceForDate(item.data, cellDate, next);
+            controls.rerenderCurrent();
+          });
+        });
+      },
+    });
+  });
 
   container.querySelectorAll<HTMLButtonElement>('[data-att-id]').forEach((btn) => {
     btn.addEventListener('click', () => {

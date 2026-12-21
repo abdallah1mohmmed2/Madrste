@@ -91,6 +91,9 @@ export const CLOUD_RECORD_LIST_KEYS = [
   'textbookSubjects',
   'pendingApprovals',
   'liveRooms',
+  'questionBank',
+  'busRoutes',
+  'parentNotices',
 ] as const;
 
 export const CLOUD_RECORD_MAP_KEYS = [
@@ -113,6 +116,7 @@ export const CLOUD_RECORD_MAP_KEYS = [
   'teacherSettings',
   'rbacTemplates',
   'workspaceSettings',
+  'communityBillingConfig',
 ] as const;
 
 export type CloudRecordKey =
@@ -153,6 +157,8 @@ const ALL_ROUTES: RouteId[] = [
   'audit',
   'studentProfile',
   'staffProfile',
+  'parentComms',
+  'transport',
 ];
 
 const ALL_RECORD_KEYS: CloudRecordKey[] = [
@@ -166,6 +172,7 @@ const FINANCE_RECORDS: CloudRecordKey[] = [
   'staffPayrollSlips',
   'communityProjects',
   'communityDonors',
+  'communityBillingConfig',
 ];
 
 const CONTROL_RECORDS: CloudRecordKey[] = [
@@ -249,13 +256,17 @@ export const CLOUD_ROLE_META: Record<CloudMemberRole, CloudRoleMeta> = {
       'reports',
       'staff',
       'staffProfile',
+      'parentComms',
+      'transport',
     ],
     readRecordKeys: [
       ...ACADEMIC_COMMON_RECORDS,
       ...FINANCE_RECORDS,
       'textbookCustody',
+      'busRoutes',
+      'parentNotices',
     ],
-    writeRecordKeys: [...FINANCE_RECORDS, 'textbookCustody', 'textbookSubjects', 'reportHistory'],
+    writeRecordKeys: [...FINANCE_RECORDS, 'textbookCustody', 'textbookSubjects', 'reportHistory', 'busRoutes', 'parentNotices'],
     canReadStudents: true,
     canWriteStudents: false,
     canReadStaff: true,
@@ -276,6 +287,8 @@ export const CLOUD_ROLE_META: Record<CloudMemberRole, CloudRoleMeta> = {
       'reports',
       'staff',
       'staffProfile',
+      'parentComms',
+      'transport',
     ],
     readRecordKeys: [
       ...ACADEMIC_COMMON_RECORDS,
@@ -287,6 +300,8 @@ export const CLOUD_ROLE_META: Record<CloudMemberRole, CloudRoleMeta> = {
       'studentBehaviors',
       'staffPastAssignments',
       'teacherDailyLogs',
+      'busRoutes',
+      'parentNotices',
     ],
     writeRecordKeys: [
       ...ATTENDANCE_RECORDS,
@@ -297,6 +312,8 @@ export const CLOUD_ROLE_META: Record<CloudMemberRole, CloudRoleMeta> = {
       'reportHistory',
       'officialPrintPrefs',
       'certOverlayProfiles',
+      'busRoutes',
+      'parentNotices',
     ],
     canReadStudents: true,
     canWriteStudents: true,
@@ -317,6 +334,7 @@ export const CLOUD_ROLE_META: Record<CloudMemberRole, CloudRoleMeta> = {
       'subjectBooks',
       'staffTimetable',
       'reports',
+      'parentComms',
     ],
     readRecordKeys: [
       ...ACADEMIC_COMMON_RECORDS,
@@ -329,6 +347,8 @@ export const CLOUD_ROLE_META: Record<CloudMemberRole, CloudRoleMeta> = {
       'teacherNotes',
       'teacherRequests',
       'teacherSettings',
+      'questionBank',
+      'parentNotices',
     ],
     writeRecordKeys: [
       ...ATTENDANCE_RECORDS,
@@ -342,6 +362,8 @@ export const CLOUD_ROLE_META: Record<CloudMemberRole, CloudRoleMeta> = {
       'teacherHomework',
       'teacherNotes',
       'teacherRequests',
+      'questionBank',
+      'parentNotices',
     ],
     canReadStudents: true,
     canWriteStudents: false,
