@@ -1,0 +1,27 @@
+{
+  "project_info": {
+    "project_number": "180727157815",
+    "project_id": "concrete-planet-2skhn",
+    "storage_bucket": "concrete-planet-2skhn.firebasestorage.app"
+  },
+  "client": [{
+    "client_info": {
+      "mobilesdk_app_id": "1:180727157815:android:826965c69b92803fe5dbb2",
+      "android_client_info": { "package_name": "com.madrasati.school" }
+    },
+    "oauth_client": [{
+      "client_id": "180727157815-k5k27tvc92g3hlo4849pu3c6oonp0hrg.apps.googleusercontent.com",
+      "client_type": 3
+    }],
+    "api_key": [{ "current_key": "AIzaSyCRXCcpQy-BXEWWXR4nvto3n3MByZ6faXk" }],
+    "services": {
+      "appinvite_service": {
+        "other_platform_oauth_client": [{
+          "client_id": "180727157815-k5k27tvc92g3hlo4849pu3c6oonp0hrg.apps.googleusercontent.com",
+          "client_type": 3
+        }]
+      }
+    }
+  }],
+  "configuration_version": "1"
+}
