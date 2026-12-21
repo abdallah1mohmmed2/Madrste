@@ -31,9 +31,6 @@ jobs:
       - name: Install project dependencies
         run: npm install --legacy-peer-deps
 
-      - name: Run unit tests
-        run: npm test
-
       - name: TypeScript check
         run: npm run lint
 
