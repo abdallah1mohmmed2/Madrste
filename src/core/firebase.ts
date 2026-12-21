@@ -1,13 +1,33 @@
 import { getApp, getApps, initializeApp } from 'firebase/app';
-import { GoogleAuthProvider, getAuth } from 'firebase/auth';
+import { Capacitor } from '@capacitor/core';
+import {
+  GoogleAuthProvider,
+  getAuth,
+  indexedDBLocalPersistence,
+  initializeAuth,
+} from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 
+// Native WebViews need IndexedDB persistence so Firebase JS Auth survives restarts.
+function createAuth() {
+  if (!Capacitor.isNativePlatform()) return getAuth(app);
+  try {
+    return initializeAuth(app, { persistence: indexedDBLocalPersistence });
+  } catch (error) {
+    // HMR or another module may have initialized Auth already.
+    if (error instanceof Error && error.message.includes('already-initialized')) {
+      return getAuth(app);
+    }
+    throw error;
+  }
+}
+
 // CRITICAL: Always pass firestoreDatabaseId explicitly (never rely on '(default)')
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
-export const auth = getAuth(app);
+export const auth = createAuth();
 export const googleProvider = new GoogleAuthProvider();
 
 export enum OperationType {
