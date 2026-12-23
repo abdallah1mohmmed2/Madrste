@@ -1,5 +1,6 @@
 import './styles/tokens.css';
 import './styles/layout.css';
+import './styles/ai-assistant.css';
 
 import { registerSW } from 'virtual:pwa-register';
 import { cloudAssets } from './core/cloudAssets';
@@ -42,6 +43,7 @@ import { renderTeacherScheduleView } from './views/teacherScheduleView';
 import { renderTextbooksView } from './views/textbooksView';
 import { renderParentCommsView } from './views/parentCommsView';
 import { renderTransportView } from './views/transportView';
+import { mountAiAssistant, unmountAiAssistant } from './views/aiAssistantPanel';
 
 const VIEW_RENDERERS: Record<RouteId, (container: HTMLElement) => void> = {
   dashboard: renderDashboardView,
@@ -135,6 +137,7 @@ function renderApp() {
   const appRoot = document.getElementById('app');
 
   if (cloudSnap.accessState !== 'ready') {
+    unmountAiAssistant();
     runViewCleanup();
     lastRoute = null;
     closeModal();
@@ -177,6 +180,7 @@ function renderApp() {
           : VIEW_RENDERERS[store.state.route] || renderTeacherDashboardView
     : VIEW_RENDERERS[store.state.route] || renderDashboardView;
   renderer(viewportEl);
+  mountAiAssistant();
   renderSyncConflictBanner(viewportEl);
 
   if (routeChanged) {
